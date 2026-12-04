@@ -211,23 +211,40 @@ var
   RuntimeState: Integer; // 0 not checked yet, 1 installed, 2 missing
   RuntimeDownloaded: Boolean;
 
+// Whether Windows itself can add the runtime to an unpackaged app (Dynamic Dependencies, in Windows 11 24H2, build
+// 26100, and later). The bootstrapper (Microsoft.WindowsAppRuntime.Bootstrap.dll) then uses that and doesn't need
+// the DDLM package. It checks for kernelbase.dll's TryCreatePackageDependency2 export, which arrived in that build
+// (see MddWin11.h and IsWindowsVersion.h in the Windows App SDK source). Earlier Windows 11 versions need the DDLM
+// as Windows 10 does.
+function OsHasDynamicDependencies(): Boolean;
+var
+  Version: TWindowsVersion;
+begin
+  GetWindowsVersionEx(Version);
+  Result := Version.Build >= 26100;
+end;
+
 // 0 when the runtime is installed, 1 when it isn't, 2 when that can't be told.
 function CheckRuntime(): Integer;
 var
-  Script: String;
+  Script, NeedDdlm: String;
   ResultCode: Integer;
 begin
   // The framework package ({#RuntimePackage}) for this architecture, at least version {#RuntimeMinVersion} and with
-  // the same major version. Windows 10 also needs the package that lets unpackaged apps use it (the DDLM); Windows 11
-  // has that built in. DDLMs of the 1.x runtimes are numbered 5001.x, 8000.x and so on, so the major version must
-  // match. The script exits with 10 or 11, because PowerShell exits with 1 itself when it can't run the script.
+  // the same major version, and before Windows 11 24H2 the package that lets unpackaged apps use it (the DDLM).
+  // DDLMs of the 1.x runtimes are numbered 5001.x, 8000.x and so on, so the major version must match. The script
+  // exits with 10 or 11, because PowerShell exits with 1 itself when it can't run the script.
+  if OsHasDynamicDependencies() then
+    NeedDdlm := '$false'
+  else
+    NeedDdlm := '$true';
   Script :=
     'try { ' +
       '$min = [version]''{#RuntimeMinVersion}''; ' +
       '$found = { param($name) [bool](Get-AppxPackage -Name $name | Where-Object { ' +
         '$v = [version]$_.Version; $_.Architecture -eq ''{#RuntimeArchitecture}'' -and $v.Major -eq $min.Major -and $v -ge $min }) }; ' +
       'if (-not (& $found ''{#RuntimePackage}'')) { exit 11 }; ' +
-      'if ([Environment]::OSVersion.Version.Build -lt 22000 -and -not (& $found ''Microsoft.WinAppRuntime.DDLM.*'')) { exit 11 }; ' +
+      'if (' + NeedDdlm + ' -and -not (& $found ''Microsoft.WinAppRuntime.DDLM.*'')) { exit 11 }; ' +
       'exit 10 ' +
     '} catch { exit 12 }';
   // The 64-bit PowerShell on 64-bit Windows: Get-AppxPackage doesn't work in the 32-bit one.
@@ -237,7 +254,7 @@ begin
     Result := ResultCode - 10
   else
     Result := 2;
-  Log(Format('Windows App Runtime {#RuntimeMajorMinor} >= {#RuntimeMinVersion} ({#RuntimeArchitecture}) check: %d', [Result]));
+  Log(Format('Windows App Runtime {#RuntimeMajorMinor} >= {#RuntimeMinVersion} ({#RuntimeArchitecture}) check, DDLM needed: %s: %d (0 installed, 1 missing, 2 unknown)', [NeedDdlm, Result]));
 end;
 
 // Whether the runtime needs installing: the Check for the "runtime" task. Checked once; when it can't be told,
