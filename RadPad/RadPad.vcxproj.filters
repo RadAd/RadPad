@@ -35,6 +35,7 @@
     <ClCompile Include="DefaultSettingsDialog.xaml.cpp" />
     <ClCompile Include="FontDialog.xaml.cpp" />
     <ClCompile Include="$(GeneratedFilesDir)module.g.cpp" />
+    <ClCompile Include="CrashLog.cpp" />
     <ClCompile Include="Instance.cpp" />
     <ClCompile Include="Syntax.cpp" />
     <ClCompile Include="SyntaxCode.cpp" />
@@ -47,6 +48,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
+    <ClInclude Include="CrashLog.h" />
     <ClInclude Include="Instance.h" />
     <ClInclude Include="MainWindowHelpers.h" />
     <ClInclude Include="DocumentSettings.h" />

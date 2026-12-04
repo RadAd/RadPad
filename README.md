@@ -63,6 +63,22 @@ The version is set in `RadPad/Version.h`, and only there. It's used for the exe'
 - The same files appear under **Recent** when you right-click RadPad on the taskbar. A file removed there with **Remove from this list** is also removed from **File > Recent files**.
 - Settings and the recent files list are saved to `%LOCALAPPDATA%\RadPad\settings.ini` (UTF-16, so paths in any language are kept)
 
+## Crash log
+
+If RadPad hits an unexpected error, it adds a report to `crash.log` in the same folder as `settings.ini` (`%LOCALAPPDATA%\RadPad`, or `%LOCALAPPDATA%\Packages\<package>\LocalState` when installed from the Store), and shows a message box with the error and the log's location before closing. Each report records:
+- the time, error message and HRESULT;
+- the exe path, RadPad version, build type and compile time, whether it's running from the MSIX package, and the command line;
+- the Windows version;
+- the Windows App SDK version RadPad was built with and the runtime version it's using;
+- where `Microsoft.UI.Xaml.dll` was loaded from.
+
+This is the first thing to look at when RadPad fails on another PC. Run `RadPad.exe --test-crash` to check that logging works there: it fails on purpose at startup.
+
+- When a debugger is attached, it breaks into the debugger instead of showing the message box. The report is still written.
+- Set the environment variable `RADPAD_NO_CRASH_DIALOG=1` to skip the message box, for example in automated tests.
+- Only errors WinUI reports as unhandled are caught. Some failures end the process before RadPad can react, such as a crash in native code or the Windows App Runtime failing to load.
+- Unsaved changes are lost, as before.
+
 ## Source layout
 | File | Purpose |
 |---|---|
@@ -70,6 +86,7 @@ The version is set in `RadPad/Version.h`, and only there. It's used for the exe'
 | `MainWindow.<area>.cpp` | The rest of `MainWindow`, one file per area: `Documents`, `Tabs`, `RecentFiles`, `Commands`, `Editing` (indentation, brackets, paste, undo), `Find`, `Highlighting` (also languages and colour themes), `Overlay` (whitespace and wrap markers), `Tools`, `Output` (the output panel) and `Dialogs` |
 | `MainWindowHelpers.h` | Constants and helper functions shared by the `MainWindow*.cpp` files |
 | `TextFile.h` / `.cpp` | File loading and saving, encoding and line-ending handling |
+| `CrashLog.h` / `.cpp` | Writes unhandled-error reports to `crash.log` and shows the error message box |
 | `Instance.h` / `.cpp` | Sends command-line files to a window already open on the current virtual desktop |
 | `Syntax.h` / `.cpp` | Loads the language definitions, detects a file's language and tokenizes text for highlighting |
 | `SyntaxCode.cpp`, `SyntaxMarkup.cpp`, `SyntaxSimple.cpp`, `SyntaxMarkdown.cpp` | The tokenizers: code (driven by the definitions), XML/HTML and CSS, batch and INI, and Markdown. `SyntaxInternal.h` has what they share |

@@ -112,6 +112,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
+    <ClInclude Include="CrashLog.h" />
     <ClInclude Include="Instance.h" />
     <ClInclude Include="Syntax.h" />
     <ClInclude Include="SyntaxInternal.h" />
@@ -144,6 +145,7 @@
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="CrashLog.cpp" />
     <ClCompile Include="Instance.cpp" />
     <ClCompile Include="Syntax.cpp" />
     <ClCompile Include="SyntaxCode.cpp" />
