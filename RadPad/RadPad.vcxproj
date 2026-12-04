@@ -395,7 +395,18 @@
   -->
   <PropertyGroup>
     <CreateInstaller Condition="'$(CreateInstaller)' == '' and '$(Configuration)' != 'Debug'">true</CreateInstaller>
-    <InstallerFrameworkArgument Condition="'$(WindowsAppSDKSelfContained)' != 'true'">/DFramework=1</InstallerFrameworkArgument>
+    <!--
+      The framework version's installer installs the Windows App Runtime too, if needed: the release RadPad is
+      built with, from Microsoft's download link for it, and the runtime version RadPad needs, from the SDK
+      package. WindowsAppSdkPackage must name the package in packages.config.
+    -->
+    <WindowsAppSdkPackage>Microsoft.WindowsAppSDK.1.7.260224002</WindowsAppSdkPackage>
+    <_WindowsAppSdkVersionHeader>$(MSBuildProjectDirectory)\..\packages\$(WindowsAppSdkPackage)\include\WindowsAppSDK-VersionInfo.h</_WindowsAppSdkVersionHeader>
+    <_WindowsAppSdkVersionInfo Condition="Exists('$(_WindowsAppSdkVersionHeader)')">$([System.IO.File]::ReadAllText('$(_WindowsAppSdkVersionHeader)'))</_WindowsAppSdkVersionInfo>
+    <WindowsAppRuntimeRelease>$(WindowsAppSdkPackage.Replace('Microsoft.WindowsAppSDK.', ''))</WindowsAppRuntimeRelease>
+    <WindowsAppRuntimeMajorMinor>$([System.Text.RegularExpressions.Regex]::Match($(_WindowsAppSdkVersionInfo), 'WINDOWSAPPSDK_RELEASE_MAJOR\s+(\d+)').Groups[1].Value).$([System.Text.RegularExpressions.Regex]::Match($(_WindowsAppSdkVersionInfo), 'WINDOWSAPPSDK_RELEASE_MINOR\s+(\d+)').Groups[1].Value)</WindowsAppRuntimeMajorMinor>
+    <WindowsAppRuntimeMinVersion>$([System.Text.RegularExpressions.Regex]::Match($(_WindowsAppSdkVersionInfo), 'WINDOWSAPPSDK_RUNTIME_VERSION_DOTQUADSTRING\s+"([^"]+)"').Groups[1].Value)</WindowsAppRuntimeMinVersion>
+    <InstallerFrameworkArgument Condition="'$(WindowsAppSDKSelfContained)' != 'true'">/DFramework=1 /DRuntimeRelease=$(WindowsAppRuntimeRelease) /DRuntimeMajorMinor=$(WindowsAppRuntimeMajorMinor) /DRuntimeMinVersion=$(WindowsAppRuntimeMinVersion)</InstallerFrameworkArgument>
     <InstallerName>$(ProjectName)-$(Platform)-setup.exe</InstallerName>
     <InstallerName Condition="'$(WindowsAppSDKSelfContained)' != 'true'">$(ProjectName)-$(Platform)-framework-setup.exe</InstallerName>
     <_VersionHeader>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\Version.h'))</_VersionHeader>

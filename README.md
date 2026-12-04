@@ -45,7 +45,7 @@ If [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed, a Release bui
 - optionally adds **Edit with RadPad** to every file's right-click menu;
 - installs over an earlier version, closing RadPad first, and has an uninstaller (settings in `%LOCALAPPDATA%\RadPad` are kept).
 
-A ReleaseShared build makes `dist\RadPad-<platform>-framework-setup.exe` the same way, for the version that uses the shared Windows App Runtime. It installs to the same place as the self-contained installer, so either one replaces the other. Installing it over the self-contained version removes that version's copy of the runtime. If the Windows App Runtime 1.7 isn't installed, it says so at the end and offers to open the download page.
+A ReleaseShared build makes `dist\RadPad-<platform>-framework-setup.exe` the same way, for the version that uses the shared Windows App Runtime. It installs to the same place as the self-contained installer, so either one replaces the other. Installing it over the self-contained version removes that version's copy of the runtime. If the PC doesn't have the Windows App Runtime that RadPad was built with, the installer downloads Microsoft's runtime installer for that release and runs it quietly before installing RadPad. This also happens in silent installs. If the download or install fails, RadPad is still installed, and it offers the download when it starts. The build reads the runtime release and the minimum version from the Windows App SDK NuGet package named by `WindowsAppSdkPackage` in `RadPad.vcxproj`, so update that property when you update the package. Inno Setup 6.1 or later is needed.
 
 Build options:
 

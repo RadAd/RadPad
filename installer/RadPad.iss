@@ -3,9 +3,14 @@
 ;   /DAppVersion=1.0.0  /DPlatform=x64  /DSourceDir=<folder of files to install>  /DOutputDir=<where to write setup>
 ; SourceDir is the folder the build stages the files needed to run RadPad in, the same ones the zip has
 ; (see StagePackageFiles and PackageExclude in RadPad\RadPad.vcxproj), so this script installs all of it.
-; and, for a ReleaseShared build, /DFramework=1. That makes RadPad-<platform>-framework-setup.exe, for the
-; build that uses the shared Windows App Runtime rather than carrying its own copy.
+;
+; A ReleaseShared build also passes /DFramework=1 and the Windows App SDK's versions, read from its NuGet package:
+;   /DRuntimeRelease=1.7.260224002  /DRuntimeMajorMinor=1.7  /DRuntimeMinVersion=7000.785.2325.0
+; That makes RadPad-<platform>-framework-setup.exe, for the build that uses the shared Windows App Runtime rather
+; than carrying its own copy. It installs that runtime too if the PC doesn't have it (see [Code] at the end).
+;
 ; It can also be built by hand with ISCC.exe from the repository root, after a Release build.
+; Needs Inno Setup 6.1 or later, for downloading the runtime.
 
 #ifndef AppVersion
   #define AppVersion "1.0.0"
@@ -18,6 +23,18 @@
 #endif
 #ifndef OutputDir
   #define OutputDir "..\dist"
+#endif
+#ifndef RuntimeRelease
+  #define RuntimeRelease "1.7.260224002"
+#endif
+#ifndef RuntimeMajorMinor
+  #define RuntimeMajorMinor "1.7"
+#endif
+#ifndef RuntimeMinVersion
+  #define RuntimeMinVersion "7000.785.2325.0"
+#endif
+#if Ver < EncodeVer(6, 1, 0)
+  #error Inno Setup 6.1 or later is needed.
 #endif
 
 [Setup]
@@ -131,37 +148,130 @@ Filename: "{app}\RadPad.exe"; Description: "Start RadPad"; Flags: nowait postins
 
 #ifdef Framework
 #if Platform == "Win32"
-  #define RuntimeArchitecture "X86"
+  #define RuntimeArchitecture "x86"
+#elif Platform == "ARM64"
+  #define RuntimeArchitecture "arm64"
 #else
-  #define RuntimeArchitecture Platform
+  #define RuntimeArchitecture "x64"
 #endif
+; Microsoft's installer for the Windows App Runtime release RadPad was built with.
+#define RuntimeInstallerUrl "https://aka.ms/windowsappsdk/" + RuntimeMajorMinor + "/" + RuntimeRelease + "/windowsappruntimeinstall-" + RuntimeArchitecture + ".exe"
+
 [Code]
-// This version needs the Windows App Runtime 1.7 (or a later 1.x). RadPad itself offers to download it when
-// it starts without it, but the installer says so up front. Installation goes ahead either way.
-function WindowsAppRuntimeInstalled(): Boolean;
+// The framework version needs the Windows App Runtime {#RuntimeMajorMinor}, version {#RuntimeMinVersion} or later, for
+// its architecture. If the PC doesn't have it, the installer downloads Microsoft's runtime installer and runs it
+// quietly before installing RadPad: for the current user, or for everyone when installing for all users (as
+// administrator). If that fails, RadPad is installed anyway; it offers the download itself when it starts.
+var
+  DownloadPage: TDownloadWizardPage;
+  RuntimeState: Integer; // 0 not checked yet, 1 installed, 2 missing
+  RuntimeDownloaded: Boolean;
+
+// 0 when the runtime is installed, 1 when it isn't, 2 when that can't be told.
+function CheckRuntime(): Integer;
+var
+  Script: String;
+  ResultCode: Integer;
+begin
+  // The framework package for this architecture, new enough. Windows 10 also needs the package that lets
+  // unpackaged apps use it (the DDLM); Windows 11 has that built in.
+  Script :=
+    'try { ' +
+      '$min = [version]''{#RuntimeMinVersion}''; ' +
+      '$found = { param($name) [bool](Get-AppxPackage -Name $name | Where-Object { $_.Architecture -eq ''{#RuntimeArchitecture}'' -and [version]$_.Version -ge $min }) }; ' +
+      'if (-not (& $found ''Microsoft.WindowsAppRuntime.{#RuntimeMajorMinor}'')) { exit 1 }; ' +
+      'if ([Environment]::OSVersion.Version.Build -lt 22000 -and -not (& $found ''Microsoft.WinAppRuntime.DDLM.*'')) { exit 1 }; ' +
+      'exit 0 ' +
+    '} catch { exit 2 }';
+  // The 64-bit PowerShell on 64-bit Windows: Get-AppxPackage doesn't work in the 32-bit one.
+  if Exec(ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe'),
+          '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + Script + '"',
+          '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode >= 0) and (ResultCode <= 2) then
+    Result := ResultCode
+  else
+    Result := 2;
+  Log(Format('Windows App Runtime {#RuntimeMajorMinor} >= {#RuntimeMinVersion} ({#RuntimeArchitecture}) check: %d', [Result]));
+end;
+
+// Whether the runtime needs installing. Checked once; when it can't be told, it's assumed to be there.
+function RuntimeMissing(): Boolean;
+begin
+  if RuntimeState = 0 then
+  begin
+    if CheckRuntime() = 1 then
+      RuntimeState := 2
+    else
+      RuntimeState := 1;
+  end;
+  Result := RuntimeState = 2;
+end;
+
+procedure InitializeWizard();
+begin
+  DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), 'Downloading the Windows App Runtime {#RuntimeMajorMinor}, which RadPad needs...', nil);
+end;
+
+// Interactive installs download it with a progress page when Install is clicked.
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = wpReady) and RuntimeMissing() and not RuntimeDownloaded then
+  begin
+    DownloadPage.Clear;
+    DownloadPage.Add('{#RuntimeInstallerUrl}', 'WindowsAppRuntimeInstall.exe', '');
+    DownloadPage.Show;
+    try
+      try
+        DownloadPage.Download;
+        RuntimeDownloaded := True;
+      except
+        if not DownloadPage.AbortedByUser then
+          Log('Downloading the Windows App Runtime failed: ' + GetExceptionMessage);
+        Result := MsgBox('The Windows App Runtime {#RuntimeMajorMinor}, which RadPad needs, couldn''t be downloaded:' + #13#10 +
+                         AddPeriod(GetExceptionMessage) + #13#10#13#10 +
+                         'Install RadPad anyway? It will offer to download the runtime when it starts.',
+                         mbConfirmation, MB_YESNO) = IDYES;
+      end;
+    finally
+      DownloadPage.Hide;
+    end;
+  end;
+end;
+
+// Installs the runtime before RadPad's files. Silent installs download it here, without a progress page.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
 begin
-  // Exit code 0 when a 1.7 runtime package for this architecture is installed for the user. If PowerShell
-  // can't be run, assume it's there rather than warn wrongly.
-  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -Command "if (Get-AppxPackage -Name Microsoft.WindowsAppRuntime.1.7 | Where-Object Architecture -eq ''{#RuntimeArchitecture}'') { exit 0 } else { exit 1 }"',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-    Result := True
-  else
-    Result := ResultCode = 0;
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  ErrorCode: Integer;
-begin
-  if (CurStep = ssPostInstall) and not WizardSilent() and not WindowsAppRuntimeInstalled() then
+  Result := '';
+  if not RuntimeMissing() then
+    exit;
+  if not RuntimeDownloaded then
   begin
-    if MsgBox('RadPad needs the Windows App Runtime 1.7, which isn''t installed on this PC.' + #13#10#13#10 +
-              'Open the download page now? Choose the Windows App Runtime installer for 1.7 ({#Platform}).',
-              mbConfirmation, MB_YESNO) = IDYES then
-      ShellExec('open', 'https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+    try
+      DownloadTemporaryFile('{#RuntimeInstallerUrl}', 'WindowsAppRuntimeInstall.exe', '', nil);
+      RuntimeDownloaded := True;
+    except
+      Log('Downloading the Windows App Runtime failed: ' + GetExceptionMessage);
+    end;
   end;
+  if RuntimeDownloaded then
+  begin
+    WizardForm.PreparingLabel.Caption := 'Installing the Windows App Runtime {#RuntimeMajorMinor}...';
+    WizardForm.PreparingLabel.Visible := True;
+    if Exec(ExpandConstant('{tmp}\WindowsAppRuntimeInstall.exe'), '--quiet', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      Log(Format('Windows App Runtime installer exit code: 0x%.8x', [ResultCode]))
+    else
+      Log('Windows App Runtime installer couldn''t be started: ' + SysErrorMessage(ResultCode));
+    WizardForm.PreparingLabel.Visible := False;
+  end;
+  // Judged by whether it's installed now, rather than the exit code: installing for everyone can fail and fall
+  // back to the current user, which is enough.
+  if CheckRuntime() = 1 then
+    SuppressibleMsgBox('The Windows App Runtime {#RuntimeMajorMinor}, which RadPad needs, couldn''t be installed. ' +
+                       'RadPad will be installed anyway, and will offer to download the runtime when it starts.',
+                       mbInformation, MB_OK, IDOK)
+  else
+    RuntimeState := 1;
 end;
 #endif
