@@ -1,9 +1,10 @@
 # Packages a Release build of RadPad as an MSIX for the Microsoft Store: dist\RadPad-<platform>.msix.
-# The package holds the same files as the zip and installer (the app stays self-contained), plus the
-# manifest from installer\msix\AppxManifest.xml and logos drawn by MakeIcon.ps1.
+# The package holds the same files as the zip and installer: the files needed to run RadPad, which the build
+# stages in RadPad\RadPad\<platform>\Release\package\RadPad (see StagePackageFiles in RadPad.vcxproj; the app
+# stays self-contained). It adds the manifest from installer\msix\AppxManifest.xml and logos drawn by MakeIcon.ps1.
 #
 # Usage, after a Release build of the platform:
-#   powershell -File tools/MakeMsix.ps1 -IdentityName <Package/Identity/Name> -Publisher "CN=..." -PublisherDisplayName <name> [-Platform x64]
+#   powershell -File tools/MakeMsix.ps1 -IdentityName <Package/Identity/Name> -Publisher "CN=..." -PublisherDisplayName <name> [-Platform x64] [-OutputDir <folder>]
 # The identity values are on the app's Product identity page in Partner Center. Store uploads needn't be
 # signed (the Store signs them); to install the package locally, pass -CertificatePath <pfx> as well, for a
 # certificate whose subject is the same as -Publisher and which the PC trusts.
@@ -13,12 +14,18 @@ param(
     [Parameter(Mandatory)][string]$PublisherDisplayName,
     [ValidateSet("x64", "ARM64", "Win32")][string]$Platform = "x64",
     [string]$SourceDir,
+    [string]$OutputDir,
     [string]$CertificatePath,
     [string]$CertificatePassword
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot
-if (-not $SourceDir) { $SourceDir = Join-Path $root "$Platform\Release\RadPad" }
+if (-not $SourceDir) {
+    # The build's staging folder. Win32 builds may leave the platform out of the path.
+    $SourceDir = @("RadPad\RadPad\$Platform\Release\package\RadPad", "RadPad\RadPad\Release\package\RadPad") |
+        ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path (Join-Path $_ "RadPad.exe") } | Select-Object -First 1
+    if (-not $SourceDir) { throw "The staged files for Release|$Platform weren't found. Build Release|$Platform first." }
+}
 if (-not (Test-Path (Join-Path $SourceDir "RadPad.exe"))) { throw "RadPad.exe isn't in $SourceDir. Build Release|$Platform first." }
 
 # The newest Windows SDK's packaging tools.
@@ -39,7 +46,8 @@ $extensions = [regex]::Match($iss, '#define Extensions "([^"]+)"').Groups[1].Val
 $blocked = "bat", "cmd", "inf", "js", "ps1", "psd1", "psm1", "reg"
 $fileTypes = ($extensions | Where-Object { $_ -notin $blocked } | ForEach-Object { "              <uap:FileType>.$_</uap:FileType>" }) -join "`r`n"
 
-# Stage the package's contents: the build output without development files, the manifest and the logos.
+# Stage the package's contents: the files needed to run RadPad (development files are skipped in case
+# -SourceDir is a build output folder), the manifest and the logos.
 $stage = Join-Path $env:TEMP "RadPad-msix-$Platform"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory $stage | Out-Null
@@ -60,7 +68,7 @@ $manifest = (Get-Content (Join-Path $root "installer\msix\AppxManifest.xml") -Ra
     Replace('$Version$', $version).Replace('$Architecture$', $architecture).Replace('$FileTypes$', $fileTypes)
 [IO.File]::WriteAllText("$stage\AppxManifest.xml", $manifest, (New-Object Text.UTF8Encoding $false))
 
-$outDir = Join-Path $root "dist"
+$outDir = if ($OutputDir) { $OutputDir } else { Join-Path $root "dist" }
 New-Item -ItemType Directory $outDir -Force | Out-Null
 $msix = Join-Path $outDir "RadPad-$Platform.msix"
 $log = & $makeappx pack /d $stage /p $msix /o

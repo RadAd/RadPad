@@ -1,6 +1,8 @@
 ; Inno Setup script for RadPad. The Release build runs it (see the CreateInstaller target in
 ; RadPad\RadPad.vcxproj), passing these on the command line:
-;   /DAppVersion=1.0.0  /DPlatform=x64  /DSourceDir=<the build's output folder>  /DOutputDir=<where to write setup>
+;   /DAppVersion=1.0.0  /DPlatform=x64  /DSourceDir=<folder of files to install>  /DOutputDir=<where to write setup>
+; SourceDir is the folder the build stages the files needed to run RadPad in, the same ones the zip has
+; (see StagePackageFiles and PackageExclude in RadPad\RadPad.vcxproj), so this script installs all of it.
 ; and, for a ReleaseShared build, /DFramework=1. That makes RadPad-<platform>-framework-setup.exe, for the
 ; build that uses the shared Windows App Runtime rather than carrying its own copy.
 ; It can also be built by hand with ISCC.exe from the repository root, after a Release build.
@@ -12,7 +14,7 @@
   #define Platform "x64"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\x64\Release\RadPad"
+  #define SourceDir "..\RadPad\RadPad\x64\Release\package\RadPad"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\dist"
@@ -62,22 +64,35 @@ Name: "openwith"; Description: "Add RadPad to ""Open with"" for text and code fi
 Name: "contextmenu"; Description: "Add ""Edit with RadPad"" when right-clicking any file"; Flags: unchecked
 
 [Files]
-; Everything the build put in the output folder, apart from files only used during development and the
-; WebView2 files, which RadPad doesn't use.
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.pdb,*.lib,*.exp,*.ilk,RadPad.winmd,*.ico,Microsoft.Web.WebView2.Core.*"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The files needed to run RadPad, as staged by the build.
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
-#ifdef Framework
 [InstallDelete]
+; Files earlier versions installed that RadPad doesn't need (see PackageExclude in RadPad\RadPad.vcxproj).
+Type: files; Name: "{app}\Microsoft.Web.WebView2.Core.*"
+Type: files; Name: "{app}\Microsoft.UI.Xaml\Assets\map.html"
+Type: files; Name: "{app}\Microsoft.Windows.AI.*"
+Type: files; Name: "{app}\Microsoft.Windows.Workloads*"
+Type: files; Name: "{app}\Microsoft.Windows.Private.Workloads.*"
+Type: files; Name: "{app}\workloads*.json"
+Type: filesandordirs; Name: "{app}\NpuDetect"
+Type: files; Name: "{app}\Microsoft.Windows.Vision*.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.Internal.Vision.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.SemanticSearch.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.Widgets.*"
+Type: files; Name: "{app}\Microsoft.Windows.PushNotifications.winmd"
+Type: files; Name: "{app}\PushNotificationsLongRunningTask.ProxyStub.dll"
+Type: files; Name: "{app}\WindowsAppSdk.AppxDeploymentExtensions*"
+Type: files; Name: "{app}\WindowsAppRuntime.DeploymentExtensions.OneCore.dll"
+Type: files; Name: "{app}\WindowsAppRuntime.png"
+Type: files; Name: "{app}\RestartAgent.exe"
+#ifdef Framework
 ; Installing this over the self-contained version: remove that version's copy of the Windows App SDK
 ; runtime, so only the shared runtime is used. The files this installer needs are copied afterwards.
 Type: files; Name: "{app}\*.dll"
 Type: files; Name: "{app}\*.winmd"
 Type: files; Name: "{app}\*.pri"
-Type: files; Name: "{app}\workloads*.json"
-Type: files; Name: "{app}\RestartAgent.exe"
-Type: files; Name: "{app}\WindowsAppRuntime.png"
 Type: filesandordirs; Name: "{app}\Microsoft.UI.Xaml"
-Type: filesandordirs; Name: "{app}\NpuDetect"
 ; The runtime's translations, in folders named after languages (en-us, zh-CN, sr-Latn-RS...).
 Type: filesandordirs; Name: "{app}\*-*"
 #endif

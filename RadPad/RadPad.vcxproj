@@ -325,7 +325,7 @@
     so the app runs without the Visual C++ Redistributable being installed. (The Windows App SDK files only
     use the Universal C Runtime, which is part of Windows.) Microsoft allows this "app-local" copy.
   -->
-  <Target Name="CopyVCRuntime" AfterTargets="Build" BeforeTargets="CreateZipPackage" Condition="'$(Configuration)' != 'Debug'">
+  <Target Name="CopyVCRuntime" AfterTargets="Build" BeforeTargets="StagePackageFiles" Condition="'$(Configuration)' != 'Debug'">
     <ItemGroup>
       <_VCRuntimeFolder Include="$([System.IO.Directory]::GetDirectories('$(VCToolsRedistInstallDir)$(PlatformTarget)', 'Microsoft.VC*.CRT'))" />
       <_VCRuntimeDll Include="%(_VCRuntimeFolder.Identity)\msvcp140.dll;%(_VCRuntimeFolder.Identity)\vcruntime140.dll;%(_VCRuntimeFolder.Identity)\vcruntime140_1.dll" />
@@ -337,7 +337,7 @@
 
   <!--
     After a Release build, zip the app for distribution as dist\RadPad-<platform>.zip, containing a
-    RadPad folder with everything needed to run it. Files only used during development are left out.
+    RadPad folder with just the files needed to run it (see PackageExclude below).
     A ReleaseShared build makes dist\RadPad-<platform>-framework.zip, which needs the Windows App Runtime.
     Set CreateZipPackage=false to skip this step.
   -->
@@ -346,10 +346,12 @@
     <ZipPackageDir>$(MSBuildProjectDirectory)\..\dist\</ZipPackageDir>
     <ZipPackagePath>$(ZipPackageDir)$(ProjectName)-$(Platform).zip</ZipPackagePath>
     <ZipPackagePath Condition="'$(WindowsAppSDKSelfContained)' != 'true'">$(ZipPackageDir)$(ProjectName)-$(Platform)-framework.zip</ZipPackagePath>
-    <ZipStagingDir>$(MSBuildProjectDirectory)\$(IntDir)zip\</ZipStagingDir>
+    <!-- The files the zip and the installer are made from: <PackageStagingRoot>RadPad\. -->
+    <PackageStagingRoot>$(MSBuildProjectDirectory)\$(IntDir)package\</PackageStagingRoot>
+    <PackageStagingDir>$(PackageStagingRoot)$(ProjectName)\</PackageStagingDir>
   </PropertyGroup>
   <!--
-    Files in the build output that aren't needed to run RadPad, left out of the zip:
+    Files in the build output that aren't needed to run RadPad, left out of the zip, the installer and the MSIX:
     - build by-products: debug symbols, linker leftovers, RadPad's own metadata, and the icon (it's in the exe);
     - WebView2, which the Windows App SDK package brings in but RadPad doesn't use, and the map control's page,
       which needs it;
@@ -358,7 +360,7 @@
       change uses one of these features, take its files off this list.
   -->
   <PropertyGroup>
-    <ZipPackageExclude>
+    <PackageExclude>
       $(OutDir)**\*.pdb;$(OutDir)**\*.lib;$(OutDir)**\*.exp;$(OutDir)**\*.ilk;$(OutDir)$(TargetName).winmd;$(OutDir)*.ico;
       $(OutDir)Microsoft.Web.WebView2.Core.*;$(OutDir)Microsoft.UI.Xaml\Assets\map.html;
       $(OutDir)Microsoft.Windows.AI.*;$(OutDir)Microsoft.Windows.Workloads*;$(OutDir)Microsoft.Windows.Private.Workloads.*;$(OutDir)workloads*.json;$(OutDir)NpuDetect\**;
@@ -367,22 +369,25 @@
       $(OutDir)Microsoft.Windows.PushNotifications.winmd;$(OutDir)PushNotificationsLongRunningTask.ProxyStub.dll;
       $(OutDir)WindowsAppSdk.AppxDeploymentExtensions*;$(OutDir)WindowsAppRuntime.DeploymentExtensions.OneCore.dll;$(OutDir)WindowsAppRuntime.png;
       $(OutDir)RestartAgent.exe
-    </ZipPackageExclude>
+    </PackageExclude>
   </PropertyGroup>
-  <Target Name="CreateZipPackage" AfterTargets="Build" Condition="'$(CreateZipPackage)' == 'true'">
+  <!-- Copies the files needed to run RadPad to PackageStagingDir, for the zip, the installer and the MSIX. -->
+  <Target Name="StagePackageFiles" AfterTargets="Build" Condition="'$(CreateZipPackage)' == 'true' or '$(CreateInstaller)' == 'true' or '$(CreateMsix)' == 'true'">
     <ItemGroup>
-      <_ZipPackageFile Include="$(OutDir)**\*" Exclude="$(ZipPackageExclude)" />
+      <_PackageFile Include="$(OutDir)**\*" Exclude="$(PackageExclude)" />
     </ItemGroup>
-    <RemoveDir Directories="$(ZipStagingDir)" />
-    <Copy SourceFiles="@(_ZipPackageFile)" DestinationFiles="@(_ZipPackageFile->'$(ZipStagingDir)$(ProjectName)\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <RemoveDir Directories="$(PackageStagingRoot)" />
+    <Copy SourceFiles="@(_PackageFile)" DestinationFiles="@(_PackageFile->'$(PackageStagingDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Error Condition="!Exists('$(PackageStagingDir)$(TargetName).exe')" Text="Staging the package files failed: $(TargetName).exe wasn't copied." />
+  </Target>
+  <Target Name="CreateZipPackage" AfterTargets="StagePackageFiles" Condition="'$(CreateZipPackage)' == 'true'">
     <MakeDir Directories="$(ZipPackageDir)" />
-    <ZipDirectory SourceDirectory="$(ZipStagingDir)" DestinationFile="$(ZipPackagePath)" Overwrite="true" />
-    <RemoveDir Directories="$(ZipStagingDir)" />
+    <ZipDirectory SourceDirectory="$(PackageStagingRoot)" DestinationFile="$(ZipPackagePath)" Overwrite="true" />
     <Message Importance="high" Text="$(ProjectName) -> $([System.IO.Path]::GetFullPath('$(ZipPackagePath)'))" />
   </Target>
   <!--
     After a Release build, also build an installer, dist\RadPad-<platform>-setup.exe, with Inno Setup
-    (installer\RadPad.iss), if it's installed. Set InnoSetupCompiler to ISCC.exe's path if it's somewhere
+    (installer\RadPad.iss), if it's installed. It installs the same files as the zip has. Set InnoSetupCompiler to ISCC.exe's path if it's somewhere
     else, or CreateInstaller=false to skip this step. The installer's version is read from Version.h,
     the same as the exe's. A ReleaseShared build makes dist\RadPad-<platform>-framework-setup.exe, which
     installs the version that uses the shared Windows App Runtime.
@@ -398,15 +403,16 @@
     <InnoSetupCompiler Condition="'$(InnoSetupCompiler)' == '' and Exists('$(ProgramW6432)\Inno Setup 6\ISCC.exe')">$(ProgramW6432)\Inno Setup 6\ISCC.exe</InnoSetupCompiler>
     <InnoSetupCompiler Condition="'$(InnoSetupCompiler)' == '' and Exists('$(LOCALAPPDATA)\Programs\Inno Setup 6\ISCC.exe')">$(LOCALAPPDATA)\Programs\Inno Setup 6\ISCC.exe</InnoSetupCompiler>
   </PropertyGroup>
-  <Target Name="CreateInstaller" AfterTargets="CreateZipPackage" Condition="'$(CreateInstaller)' == 'true'">
+  <Target Name="CreateInstaller" AfterTargets="StagePackageFiles;CreateZipPackage" Condition="'$(CreateInstaller)' == 'true'">
     <Message Importance="high" Condition="'$(InnoSetupCompiler)' == ''" Text="$(ProjectName): Inno Setup 6 wasn't found, so no installer was built." />
     <Exec Condition="'$(InnoSetupCompiler)' != ''"
-          Command="&quot;$(InnoSetupCompiler)&quot; /Q /DAppVersion=$(RadPadVersion) /DPlatform=$(Platform) $(InstallerFrameworkArgument) &quot;/DSourceDir=$([System.IO.Path]::GetFullPath('$(OutDir)').TrimEnd('\'))&quot; &quot;/DOutputDir=$([System.IO.Path]::GetFullPath('$(ZipPackageDir)').TrimEnd('\'))&quot; &quot;$(MSBuildProjectDirectory)\..\installer\RadPad.iss&quot;" />
+          Command="&quot;$(InnoSetupCompiler)&quot; /Q /DAppVersion=$(RadPadVersion) /DPlatform=$(Platform) $(InstallerFrameworkArgument) &quot;/DSourceDir=$(PackageStagingDir.TrimEnd('\'))&quot; &quot;/DOutputDir=$([System.IO.Path]::GetFullPath('$(ZipPackageDir)').TrimEnd('\'))&quot; &quot;$(MSBuildProjectDirectory)\..\installer\RadPad.iss&quot;" />
     <Message Importance="high" Condition="'$(InnoSetupCompiler)' != ''" Text="$(ProjectName) -> $([System.IO.Path]::GetFullPath('$(ZipPackageDir)'))$(InstallerName)" />
   </Target>
   <!--
     After a Release build, also package the app for the Microsoft Store as dist\RadPad-<platform>.msix, with
-    tools\MakeMsix.ps1 and installer\msix\AppxManifest.xml. The identity values are on the app's Product
+    tools\MakeMsix.ps1 and installer\msix\AppxManifest.xml. It holds the same files as the zip and the
+    installer, from PackageStagingDir. The identity values are on the app's Product
     identity page in Partner Center; until they're set here (or passed with /p:), no MSIX is built.
     Set CreateMsix=false to skip this step. ReleaseShared builds don't make one: the package holds the
     self-contained app.
@@ -418,13 +424,13 @@
     <MsixPublisher>CN=A5268441-4C12-497C-A01D-9A89F798E7F0</MsixPublisher>
     <MsixPublisherDisplayName>RadSoft</MsixPublisherDisplayName>
   </PropertyGroup>
-  <Target Name="CreateMsix" AfterTargets="CreateInstaller" Condition="'$(CreateMsix)' == 'true'">
+  <Target Name="CreateMsix" AfterTargets="StagePackageFiles;CreateInstaller" Condition="'$(CreateMsix)' == 'true'">
     <PropertyGroup>
       <_MsixIdentitySet Condition="'$(MsixIdentityName)' != '' and '$(MsixPublisher)' != '' and '$(MsixPublisherDisplayName)' != ''">true</_MsixIdentitySet>
     </PropertyGroup>
     <Message Importance="high" Condition="'$(_MsixIdentitySet)' != 'true'" Text="$(ProjectName): the Store identity (MsixIdentityName, MsixPublisher, MsixPublisherDisplayName) isn't set, so no MSIX was built." />
     <Exec Condition="'$(_MsixIdentitySet)' == 'true'"
-          Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\tools\MakeMsix.ps1&quot; -Platform $(Platform) -SourceDir &quot;$([System.IO.Path]::GetFullPath('$(OutDir)').TrimEnd('\'))&quot; -IdentityName &quot;$(MsixIdentityName)&quot; -Publisher &quot;$(MsixPublisher)&quot; -PublisherDisplayName &quot;$(MsixPublisherDisplayName)&quot;" />
+          Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\tools\MakeMsix.ps1&quot; -Platform $(Platform) -SourceDir &quot;$(PackageStagingDir.TrimEnd('\'))&quot; -OutputDir &quot;$([System.IO.Path]::GetFullPath('$(ZipPackageDir)').TrimEnd('\'))&quot; -IdentityName &quot;$(MsixIdentityName)&quot; -Publisher &quot;$(MsixPublisher)&quot; -PublisherDisplayName &quot;$(MsixPublisherDisplayName)&quot;" />
   </Target>
 
   <Target Name="RemoveDuplicateAutoInitializer" AfterTargets="WindowsAppRuntimeAutoInitializer">
