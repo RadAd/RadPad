@@ -1,10 +1,16 @@
-# Packages a Release build of RadPad as an MSIX for the Microsoft Store: dist\RadPad-<platform>.msix.
-# The package holds the same files as the zip and installer: the files needed to run RadPad, which the build
-# stages in RadPad\RadPad\<platform>\Release\package\RadPad (see StagePackageFiles in RadPad.vcxproj; the app
-# stays self-contained). It adds the manifest from installer\msix\AppxManifest.xml and logos drawn by MakeIcon.ps1.
+# Packages a ReleaseShared build of RadPad as an MSIX for the Microsoft Store: dist\RadPad-<platform>.msix.
+# The package holds the same files as the framework zip and installer: the files needed to run RadPad, which the
+# build stages in RadPad\<platform>\ReleaseShared\package\RadPad (see StagePackageFiles in RadPad.vcxproj). They
+# don't include the Windows App SDK runtime: the manifest (installer\msix\AppxManifest.xml) declares a dependency on
+# Microsoft's Windows App Runtime package instead, which Windows and the Store install with RadPad, so the MSIX is
+# small. It adds logos drawn by MakeIcon.ps1.
 #
-# Usage, after a Release build of the platform:
-#   powershell -File tools/MakeMsix.ps1 -IdentityName <Package/Identity/Name> -Publisher "CN=..." -PublisherDisplayName <name> [-Platform x64] [-OutputDir <folder>]
+# Usage, after a ReleaseShared build of the platform (the build passes all of these itself):
+#   powershell -File tools/MakeMsix.ps1 -IdentityName <Package/Identity/Name> -Publisher "CN=..." -PublisherDisplayName <name>
+#       -RuntimePackage Microsoft.WindowsAppRuntime.2 -RuntimeMinVersion 2.7.0.0 [-Platform x64] [-SourceDir <folder>] [-OutputDir <folder>]
+# RuntimePackage and RuntimeMinVersion are the runtime's framework package and the oldest version of it RadPad
+# works with, as the Windows App SDK's WindowsAppSDK-VersionInfo.h gives them (see WindowsAppRuntimePackage and
+# WindowsAppRuntimeMinVersion in RadPad.vcxproj).
 # The identity values are on the app's Product identity page in Partner Center. Store uploads needn't be
 # signed (the Store signs them); to install the package locally, pass -CertificatePath <pfx> as well, for a
 # certificate whose subject is the same as -Publisher and which the PC trusts.
@@ -12,6 +18,8 @@ param(
     [Parameter(Mandatory)][string]$IdentityName,
     [Parameter(Mandatory)][string]$Publisher,
     [Parameter(Mandatory)][string]$PublisherDisplayName,
+    [Parameter(Mandatory)][string]$RuntimePackage,
+    [Parameter(Mandatory)][version]$RuntimeMinVersion,
     [ValidateSet("x64", "ARM64", "Win32")][string]$Platform = "x64",
     [string]$SourceDir,
     [string]$OutputDir,
@@ -21,12 +29,16 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot
 if (-not $SourceDir) {
-    # The build's staging folder. Win32 builds may leave the platform out of the path.
-    $SourceDir = @("RadPad\RadPad\$Platform\Release\package\RadPad", "RadPad\RadPad\Release\package\RadPad") |
-        ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path (Join-Path $_ "RadPad.exe") } | Select-Object -First 1
-    if (-not $SourceDir) { throw "The staged files for Release|$Platform weren't found. Build Release|$Platform first." }
+    # The build's staging folder: RadPad\<platform>\ReleaseShared when the solution is built, with another RadPad\
+    # in front when the project is built on its own. Win32 builds may leave the platform out.
+    $SourceDir = @("RadPad\$Platform\ReleaseShared", "RadPad\RadPad\$Platform\ReleaseShared", "RadPad\ReleaseShared", "RadPad\RadPad\ReleaseShared") |
+        ForEach-Object { Join-Path $root "$_\package\RadPad" } | Where-Object { Test-Path (Join-Path $_ "RadPad.exe") } | Select-Object -First 1
+    if (-not $SourceDir) { throw "The staged files for ReleaseShared|$Platform weren't found. Build ReleaseShared|$Platform first." }
 }
-if (-not (Test-Path (Join-Path $SourceDir "RadPad.exe"))) { throw "RadPad.exe isn't in $SourceDir. Build Release|$Platform first." }
+if (-not (Test-Path (Join-Path $SourceDir "RadPad.exe"))) { throw "RadPad.exe isn't in $SourceDir. Build ReleaseShared|$Platform first." }
+# The package uses the shared runtime, so it must hold the framework build: a self-contained one has its own
+# copy of WinUI, which would be packaged too.
+if (Test-Path (Join-Path $SourceDir "Microsoft.UI.Xaml.dll")) { throw "$SourceDir has a self-contained build (Microsoft.UI.Xaml.dll is there). Package a ReleaseShared build." }
 
 # The newest Windows SDK's packaging tools.
 $sdkBin = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*" -Directory | Sort-Object { [version]$_.Name } -Descending |
@@ -65,7 +77,8 @@ $manifest = (Get-Content (Join-Path $root "installer\msix\AppxManifest.xml") -Ra
     Replace('$IdentityName$', [Security.SecurityElement]::Escape($IdentityName)).
     Replace('$Publisher$', [Security.SecurityElement]::Escape($Publisher)).
     Replace('$PublisherDisplayName$', [Security.SecurityElement]::Escape($PublisherDisplayName)).
-    Replace('$Version$', $version).Replace('$Architecture$', $architecture).Replace('$FileTypes$', $fileTypes)
+    Replace('$Version$', $version).Replace('$Architecture$', $architecture).Replace('$FileTypes$', $fileTypes).
+    Replace('$RuntimePackage$', [Security.SecurityElement]::Escape($RuntimePackage)).Replace('$RuntimeMinVersion$', $RuntimeMinVersion.ToString())
 [IO.File]::WriteAllText("$stage\AppxManifest.xml", $manifest, (New-Object Text.UTF8Encoding $false))
 
 $outDir = if ($OutputDir) { $OutputDir } else { Join-Path $root "dist" }

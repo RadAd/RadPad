@@ -34,6 +34,9 @@
     <WindowsAppSDKSelfContained Condition="'$(WindowsAppSDKSelfContained)'=='' and '$(Configuration)'=='ReleaseShared'">false</WindowsAppSDKSelfContained>
     <WindowsAppSDKSelfContained Condition="'$(WindowsAppSDKSelfContained)'==''">true</WindowsAppSDKSelfContained>
     <WindowsAppSDKBootstrapAutoInitializeOptions_OnNoMatch_ShowUI>true</WindowsAppSDKBootstrapAutoInitializeOptions_OnNoMatch_ShowUI>
+    <!-- In the MSIX, which holds the ReleaseShared build, the package's dependency gives RadPad the runtime, so the
+         bootstrapper has nothing to do. -->
+    <WindowsAppSDKBootstrapAutoInitializeOptions_OnPackageIdentity_NoOp>true</WindowsAppSDKBootstrapAutoInitializeOptions_OnPackageIdentity_NoOp>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <ItemGroup Label="ProjectConfigurations">
@@ -459,15 +462,16 @@
     <Message Importance="high" Condition="'$(InnoSetupCompiler)' != ''" Text="$(ProjectName) -> $([System.IO.Path]::GetFullPath('$(ZipPackageDir)'))$(InstallerName)" />
   </Target>
   <!--
-    After a Release build, also package the app for the Microsoft Store as dist\RadPad-<platform>.msix, with
-    tools\MakeMsix.ps1 and installer\msix\AppxManifest.xml. It holds the same files as the zip and the
-    installer, from PackageStagingDir. The identity values are on the app's Product
-    identity page in Partner Center; until they're set here (or passed with /p:), no MSIX is built.
-    Set CreateMsix=false to skip this step. ReleaseShared builds don't make one: the package holds the
-    self-contained app.
+    After a ReleaseShared build, also package the app for the Microsoft Store as dist\RadPad-<platform>.msix,
+    with tools\MakeMsix.ps1 and installer\msix\AppxManifest.xml. It holds the same files as the framework zip and
+    installer, from PackageStagingDir, and declares a dependency on the Windows App Runtime package
+    (WindowsAppRuntimePackage, at least WindowsAppRuntimeMinVersion, from the SDK's version header), which
+    Windows and the Store install with it. Release builds don't make one: the MSIX would carry its own copy of
+    the runtime. The identity values are on the app's Product identity page in Partner Center; until they're set
+    here (or passed with /p:), no MSIX is built. Set CreateMsix=false to skip this step.
   -->
   <PropertyGroup>
-    <CreateMsix Condition="'$(CreateMsix)' == '' and '$(Configuration)' == 'Release'">true</CreateMsix>
+    <CreateMsix Condition="'$(CreateMsix)' == '' and '$(Configuration)' == 'ReleaseShared'">true</CreateMsix>
     <!-- Package/Identity/Name, Package/Identity/Publisher ("CN=...") and Package/Properties/PublisherDisplayName. -->
     <MsixIdentityName>RadSoft.RadPad</MsixIdentityName>
     <MsixPublisher>CN=A5268441-4C12-497C-A01D-9A89F798E7F0</MsixPublisher>
@@ -478,8 +482,11 @@
       <_MsixIdentitySet Condition="'$(MsixIdentityName)' != '' and '$(MsixPublisher)' != '' and '$(MsixPublisherDisplayName)' != ''">true</_MsixIdentitySet>
     </PropertyGroup>
     <Message Importance="high" Condition="'$(_MsixIdentitySet)' != 'true'" Text="$(ProjectName): the Store identity (MsixIdentityName, MsixPublisher, MsixPublisherDisplayName) isn't set, so no MSIX was built." />
+    <Error Condition="'$(_MsixIdentitySet)' == 'true' and '$(WindowsAppSDKSelfContained)' == 'true'" Text="The MSIX is made from the framework build, which uses the shared Windows App Runtime: build ReleaseShared, or set CreateMsix=false." />
+    <Error Condition="'$(_MsixIdentitySet)' == 'true' and ('$(WindowsAppRuntimePackage)' == '' or '$(WindowsAppRuntimeMinVersion)' == '')"
+           Text="The Windows App Runtime package and version couldn't be read from $(_WindowsAppSdkVersionHeader). Is WindowsAppSdkRuntimePackage the Microsoft.WindowsAppSDK.Runtime package in packages.config?" />
     <Exec Condition="'$(_MsixIdentitySet)' == 'true'"
-          Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\tools\MakeMsix.ps1&quot; -Platform $(Platform) -SourceDir &quot;$(PackageStagingDir.TrimEnd('\'))&quot; -OutputDir &quot;$([System.IO.Path]::GetFullPath('$(ZipPackageDir)').TrimEnd('\'))&quot; -IdentityName &quot;$(MsixIdentityName)&quot; -Publisher &quot;$(MsixPublisher)&quot; -PublisherDisplayName &quot;$(MsixPublisherDisplayName)&quot;" />
+          Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\tools\MakeMsix.ps1&quot; -Platform $(Platform) -SourceDir &quot;$(PackageStagingDir.TrimEnd('\'))&quot; -OutputDir &quot;$([System.IO.Path]::GetFullPath('$(ZipPackageDir)').TrimEnd('\'))&quot; -IdentityName &quot;$(MsixIdentityName)&quot; -Publisher &quot;$(MsixPublisher)&quot; -PublisherDisplayName &quot;$(MsixPublisherDisplayName)&quot; -RuntimePackage $(WindowsAppRuntimePackage) -RuntimeMinVersion $(WindowsAppRuntimeMinVersion)" />
   </Target>
 
   <Target Name="RemoveDuplicateAutoInitializer" AfterTargets="WindowsAppRuntimeAutoInitializer">

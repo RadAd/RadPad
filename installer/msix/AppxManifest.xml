@@ -26,6 +26,11 @@
 
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+    <!-- The Windows App Runtime that RadPad's framework build uses, which Windows (and the Store) install with
+         RadPad when the PC doesn't have it. MakeMsix.ps1 fills in the package name and minimum version, which
+         the build reads from the Windows App SDK it was built with. -->
+    <PackageDependency Name="$RuntimePackage$" MinVersion="$RuntimeMinVersion$"
+      Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
   </Dependencies>
 
   <Resources>
