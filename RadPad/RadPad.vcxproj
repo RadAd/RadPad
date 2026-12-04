@@ -189,6 +189,7 @@
     <ClCompile Include="MainWindow.Output.cpp" />
     <ClCompile Include="MainWindow.Overlay.cpp" />
     <ClCompile Include="MainWindow.RecentFiles.cpp" />
+    <ClCompile Include="MainWindow.Session.cpp" />
     <ClCompile Include="MainWindow.Tabs.cpp" />
     <ClCompile Include="MainWindow.Tools.cpp" />
     <ClCompile Include="DefaultSettingsDialog.xaml.cpp">

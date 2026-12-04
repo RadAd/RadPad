@@ -57,6 +57,14 @@ namespace winrt::RadPad::implementation
         bool IsClosing{ false };
         bool RefreshPending{ false };
         bool RepaintPending{ false };
+        // Autosaving (MainWindow.Session.cpp): ChangeCount goes up with each change to the text or its file state
+        // (UpdateDocumentState), and the tab is written to AutosaveFile when that, its settings or its language
+        // differ from when it was last written.
+        uint64_t ChangeCount{ 0 };
+        std::optional<uint64_t> AutosavedChange;
+        DocumentSettings AutosavedSettings;
+        syntax::LanguageId AutosavedLanguage{ syntax::PlainText };
+        std::wstring AutosaveFile;
         Microsoft::UI::Xaml::Controls::ScrollViewer ScrollViewer{ nullptr }; // inside the editor's template
 
         std::wstring DisplayName() const;
@@ -257,6 +265,18 @@ namespace winrt::RadPad::implementation
         std::vector<std::function<void()>> m_indentMenuUpdaters; // refresh the check marks in the indentation menus
         void BuildLanguageMenus();
 
+        // Session: a copy of the tabs kept on disk, restored after Windows ends the session or RadPad crashes
+        // (MainWindow.Session.cpp)
+        void StartSession();
+        void RestoreSessionTabs();
+        bool Autosave();
+        void EndAutosave();
+        bool EndSession();
+        void ResumeSession();
+        void MoveToSavedDesktop(std::wstring const& ini);
+        void NoteDesktop();
+        static LRESULT CALLBACK SessionWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR refData);
+
         // Window lifetime
         void OnAppWindowClosing(Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args);
         fire_and_forget TryCloseWindowAsync();
@@ -350,6 +370,14 @@ namespace winrt::RadPad::implementation
         bool m_closePending{ false };
         bool m_forceClose{ false };
         bool m_closed{ false };
+        std::wstring m_sessionId;       // names this window's saved session, and is in its restart command
+        std::wstring m_restoreFolder;   // a saved session this window claimed at start-up, until its tabs are read
+        bool m_restoreMaximized{ false };
+        Microsoft::UI::Dispatching::DispatcherQueueTimer m_autosaveTimer{ nullptr };
+        std::wstring m_autosavedIni;    // what session.ini was last written with, to write it only when that changes
+        bool m_sessionEnded{ false };   // Windows is ending the session: no more autosaving
+        GUID m_desktopId{};             // the virtual desktop the window was last seen on (see NoteDesktop)
+        com_ptr<IVirtualDesktopManager> m_desktops;
     };
 }
 

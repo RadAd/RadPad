@@ -7,6 +7,10 @@ namespace instance
     // file it wrote (see MainWindow::WriteTabFile). It always starts a new window.
     constexpr wchar_t TabArgument[] = L"/tab";
 
+    // "RadPad.exe /restore <id>" is how Windows restarts RadPad after ending the session: it starts a new window
+    // with the tabs saved then (see MainWindow.Session.cpp).
+    constexpr wchar_t RestoreArgument[] = L"/restore";
+
     // Whether a command-line argument (or other file name) is an http or https address, which RadPad
     // downloads rather than opening as a file.
     inline bool IsUrl(std::wstring_view text)

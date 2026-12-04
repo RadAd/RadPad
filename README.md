@@ -82,6 +82,7 @@ The version is set in `RadPad/Version.h`, and only there. It's used for the exe'
 - Open files from the command line or by dragging them onto the window. Files given on the command line (including from the taskbar jump list) open as tabs in the RadPad window already open on the current virtual desktop, if there is one, otherwise in a new window. Starting RadPad without files always opens a new window, as does middle-clicking (or Shift+clicking) its taskbar button.
 - **File > Recent files** lists the last 10 files opened or saved, newest first. Choosing a file that no longer exists removes it from the list.
 - The same files appear under **Recent** when you right-click RadPad on the taskbar. A file removed there with **Remove from this list** is also removed from **File > Recent files**.
+- Unsaved work survives crashes and restarts. Each window keeps a copy of its tabs on disk, unsaved changes and undo history included, updated a few seconds after each change; closing the window normally deletes it. When Windows shuts down, restarts or signs out, or an installer closes RadPad, the copy is brought up to date and the settings are saved. Windows starts RadPad again afterwards if **Settings > Accounts > Sign-in options > Automatically save my restartable apps** is on. Otherwise, and after RadPad crashes or is ended, or the power goes, the next RadPad you start brings the tabs back, with one window for each window that was open. At most the last few seconds of typing can be lost. Each window goes back to its position and size, maximized or minimized if it was, and to the virtual desktop it was on if that desktop still exists. Blank new tabs aren't kept. The copies are kept in a `Sessions` folder in RadPad's data folder (see `MainWindow.Session.cpp`).
 - Settings and the recent files list are saved to `%LOCALAPPDATA%\RadPad\settings.ini` (UTF-16, so paths in any language are kept)
 
 ## Crash log
@@ -104,7 +105,7 @@ This is the first thing to look at when RadPad fails on another PC. Run `RadPad.
 | File | Purpose |
 |---|---|
 | `MainWindow.xaml` / `.h` / `.cpp` | The main window's layout and class; `MainWindow.xaml.cpp` has start-up, keyboard handling, the title and status bar, editor settings, zoom, drag and drop and settings |
-| `MainWindow.<area>.cpp` | The rest of `MainWindow`, one file per area: `Documents`, `Tabs`, `RecentFiles`, `Commands`, `Editing` (indentation, brackets, paste, undo), `Find`, `Highlighting` (also languages and colour themes), `Overlay` (whitespace and wrap markers), `Tools`, `Output` (the output panel) and `Dialogs` |
+| `MainWindow.<area>.cpp` | The rest of `MainWindow`, one file per area: `Documents`, `Tabs`, `RecentFiles`, `Commands`, `Editing` (indentation, brackets, paste, undo), `Find`, `Highlighting` (also languages and colour themes), `Overlay` (whitespace and wrap markers), `Tools`, `Output` (the output panel), `Session` (autosaving and restoring tabs) and `Dialogs` |
 | `MainWindowHelpers.h` | Constants and helper functions shared by the `MainWindow*.cpp` files |
 | `TextFile.h` / `.cpp` | File loading and saving, encoding and line-ending handling |
 | `CrashLog.h` / `.cpp` | Writes unhandled-error reports to `crash.log` and shows the error message box |

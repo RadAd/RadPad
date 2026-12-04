@@ -13,5 +13,7 @@ namespace winrt::RadPad::implementation
         bool ShowWhitespace{ false };
         bool HighlightTrailingWhitespace{ true };
         bool RainbowBrackets{ true };
+
+        bool operator==(DocumentSettings const&) const = default;
     };
 }

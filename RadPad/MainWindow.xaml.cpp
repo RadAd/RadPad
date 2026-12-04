@@ -42,6 +42,7 @@ namespace winrt::RadPad::implementation
         }
 
         appWindow.Resize({ MulDiv(1100, dpi, 96), MulDiv(760, dpi, 96) });
+        StartSession(); // may move the window to where a restored session's was
 
         instance::SetTaskbarRelaunch(WindowHandle());
 
@@ -58,6 +59,8 @@ namespace winrt::RadPad::implementation
         Closed([this](auto&&, auto&&)
         {
             m_closed = true;
+            RemoveWindowSubclass(WindowHandle(), SessionWindowProc, 2);
+            EndAutosave();
             SaveSettings();
         });
         // Pick up files removed from the taskbar jump list. Closing the jump list can reactivate the window
@@ -66,7 +69,11 @@ namespace winrt::RadPad::implementation
         // Pick up changes made by other programs to open files.
         m_fileWatchTimer = DispatcherQueue().CreateTimer();
         m_fileWatchTimer.Interval(std::chrono::seconds(1));
-        m_fileWatchTimer.Tick([this](auto&&, auto&&) { CheckFilesOnDisk(); });
+        m_fileWatchTimer.Tick([this](auto&&, auto&&)
+        {
+            CheckFilesOnDisk();
+            NoteDesktop(); // for saving the session
+        });
         m_fileWatchTimer.Start();
 
         m_jumpListSyncTimer = DispatcherQueue().CreateTimer();
@@ -75,6 +82,7 @@ namespace winrt::RadPad::implementation
         m_jumpListSyncTimer.Tick([this](auto&&, auto&&) { SyncWithJumpList(); });
         Activated([this](auto&&, WindowActivatedEventArgs const& args)
         {
+            NoteDesktop();
             if (m_loaded && args.WindowActivationState() != WindowActivationState::Deactivated)
             {
                 SyncWithJumpList();
@@ -150,14 +158,20 @@ namespace winrt::RadPad::implementation
         }
         m_loaded = true;
 
+        // The tabs of a saved session, if StartSession claimed one; then autosaving starts.
+        RestoreSessionTabs();
+
         // Open any files passed on the command line, e.g. "RadPad.exe a.txt b.txt", or a tab dragged out of
-        // another RadPad window ("RadPad.exe /tab <file>").
+        // another RadPad window ("RadPad.exe /tab <file>"). "/restore <id>" was handled by StartSession.
         int argc = 0;
         if (auto argv = CommandLineToArgvW(GetCommandLineW(), &argc))
         {
             if (argc == 3 && _wcsicmp(argv[1], instance::TabArgument) == 0)
             {
                 OpenStartupTab(argv[2]);
+            }
+            else if (argc > 1 && _wcsicmp(argv[1], instance::RestoreArgument) == 0)
+            {
             }
             else
             {
@@ -271,6 +285,7 @@ namespace winrt::RadPad::implementation
 
     void MainWindow::UpdateDocumentState(std::shared_ptr<Document> const& doc)
     {
+        ++doc->ChangeCount; // for autosaving
         doc->IsDirty = doc->DeletedOnDisk || EditorText(doc->Editor) != doc->SavedText || doc->Encoding != doc->SavedEncoding || doc->Eol != doc->SavedEol;
 
         auto name = doc->DisplayName();
