@@ -348,9 +348,30 @@
     <ZipPackagePath Condition="'$(WindowsAppSDKSelfContained)' != 'true'">$(ZipPackageDir)$(ProjectName)-$(Platform)-framework.zip</ZipPackagePath>
     <ZipStagingDir>$(MSBuildProjectDirectory)\$(IntDir)zip\</ZipStagingDir>
   </PropertyGroup>
+  <!--
+    Files in the build output that aren't needed to run RadPad, left out of the zip:
+    - build by-products: debug symbols, linker leftovers, RadPad's own metadata, and the icon (it's in the exe);
+    - WebView2, which the Windows App SDK package brings in but RadPad doesn't use, and the map control's page,
+      which needs it;
+    - parts of the self-contained Windows App SDK runtime for features RadPad doesn't use: Windows AI and its
+      workloads and NPU detection, widgets, push notifications, deploying the runtime, and restarting the app. If a future
+      change uses one of these features, take its files off this list.
+  -->
+  <PropertyGroup>
+    <ZipPackageExclude>
+      $(OutDir)**\*.pdb;$(OutDir)**\*.lib;$(OutDir)**\*.exp;$(OutDir)**\*.ilk;$(OutDir)$(TargetName).winmd;$(OutDir)*.ico;
+      $(OutDir)Microsoft.Web.WebView2.Core.*;$(OutDir)Microsoft.UI.Xaml\Assets\map.html;
+      $(OutDir)Microsoft.Windows.AI.*;$(OutDir)Microsoft.Windows.Workloads*;$(OutDir)Microsoft.Windows.Private.Workloads.*;$(OutDir)workloads*.json;$(OutDir)NpuDetect\**;
+      $(OutDir)Microsoft.Windows.Vision*.winmd;$(OutDir)Microsoft.Windows.Internal.Vision.winmd;$(OutDir)Microsoft.Windows.SemanticSearch.winmd;
+      $(OutDir)Microsoft.Windows.Widgets.*;
+      $(OutDir)Microsoft.Windows.PushNotifications.winmd;$(OutDir)PushNotificationsLongRunningTask.ProxyStub.dll;
+      $(OutDir)WindowsAppSdk.AppxDeploymentExtensions*;$(OutDir)WindowsAppRuntime.DeploymentExtensions.OneCore.dll;$(OutDir)WindowsAppRuntime.png;
+      $(OutDir)RestartAgent.exe
+    </ZipPackageExclude>
+  </PropertyGroup>
   <Target Name="CreateZipPackage" AfterTargets="Build" Condition="'$(CreateZipPackage)' == 'true'">
     <ItemGroup>
-      <_ZipPackageFile Include="$(OutDir)**\*" Exclude="$(OutDir)**\*.pdb;$(OutDir)**\*.lib;$(OutDir)**\*.exp;$(OutDir)$(TargetName).winmd;$(OutDir)*.ico" />
+      <_ZipPackageFile Include="$(OutDir)**\*" Exclude="$(ZipPackageExclude)" />
     </ItemGroup>
     <RemoveDir Directories="$(ZipStagingDir)" />
     <Copy SourceFiles="@(_ZipPackageFile)" DestinationFiles="@(_ZipPackageFile->'$(ZipStagingDir)$(ProjectName)\%(RecursiveDir)%(Filename)%(Extension)')" />

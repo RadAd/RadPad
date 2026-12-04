@@ -31,7 +31,7 @@ msbuild RadPad.sln -p:Configuration=ReleaseShared -p:Platform=x64
 ```
 
 ## Packaging
-Every **Release** build also creates `dist\RadPad-<platform>.zip` (e.g. `dist\RadPad-x64.zip`). It contains a `RadPad` folder with everything needed to run the app, including the Visual C++ runtime DLLs it uses, so it runs on any Windows 10 or 11 PC without installing anything else. Debug symbols and other build by-products are left out. Unzip it anywhere and run `RadPad.exe`.
+Every **Release** build also creates `dist\RadPad-<platform>.zip` (e.g. `dist\RadPad-x64.zip`). It contains a `RadPad` folder with everything needed to run the app, including the Visual C++ runtime DLLs it uses, so it runs on any Windows 10 or 11 PC without installing anything else. Unzip it anywhere and run `RadPad.exe`. The zip has only the files needed to run. It leaves out debug symbols and other build by-products, the WebView2 files (RadPad doesn't use WebView2), and the parts of the Windows App SDK runtime for features RadPad doesn't use: Windows AI, widgets, push notifications, deploying the runtime and restarting the app. These are listed in `ZipPackageExclude` in `RadPad.vcxproj`; if RadPad starts using one of those features, take its files off the list.
 
 A **ReleaseShared** build creates `dist\RadPad-<platform>-framework.zip` instead, which needs the Windows App Runtime (see above). It makes no installer or MSIX: those hold the self-contained app.
 
