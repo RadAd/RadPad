@@ -33,9 +33,9 @@ msbuild RadPad.sln -p:Configuration=ReleaseShared -p:Platform=x64
 ## Packaging
 Every **Release** build also creates `dist\RadPad-<platform>.zip` (e.g. `dist\RadPad-x64.zip`). It contains a `RadPad` folder with everything needed to run the app, including the Visual C++ runtime DLLs it uses, so it runs on any Windows 10 or 11 PC without installing anything else. Unzip it anywhere and run `RadPad.exe`. The zip has only the files needed to run. It leaves out debug symbols and other build by-products, the WebView2 files (RadPad doesn't use WebView2), and the parts of the Windows App SDK runtime for features RadPad doesn't use: Windows AI, widgets, push notifications, deploying the runtime and restarting the app. These are listed in `ZipPackageExclude` in `RadPad.vcxproj`; if RadPad starts using one of those features, take its files off the list.
 
-A **ReleaseShared** build creates `dist\RadPad-<platform>-framework.zip` instead, which needs the Windows App Runtime (see above). It makes no installer or MSIX: those hold the self-contained app.
+A **ReleaseShared** build creates `dist\RadPad-<platform>-framework.zip` and `dist\RadPad-<platform>-framework-setup.exe` instead, which need the Windows App Runtime (see above). It makes no MSIX: that holds the self-contained app.
 
-GitHub builds Release and ReleaseShared, x64 and ARM64, on every push and pull request (`.github/workflows/build.yml`). Each run's page lists the zips, and for Release the installers and MSIX files, as artifacts. Each file is its own artifact, so downloading one gives the file itself, not a zip containing it. To publish a release, set the version in `RadPad/Version.h`, commit, then tag and push the tag (`git tag v1.2.3`, `git push origin v1.2.3`): the build then creates a GitHub release with notes from the changes since the last tag and the zips and installers attached. It fails if the tag doesn't match `Version.h`.
+GitHub builds Release and ReleaseShared, x64 and ARM64, on every push and pull request (`.github/workflows/build.yml`). Each run's page lists the zips and installers, and for Release the MSIX files, as artifacts. Each file is its own artifact, so downloading one gives the file itself, not a zip containing it. To publish a release, set the version in `RadPad/Version.h`, commit, then tag and push the tag (`git tag v1.2.3`, `git push origin v1.2.3`): the build then creates a GitHub release with notes from the changes since the last tag and the zips and installers attached. It fails if the tag doesn't match `Version.h`.
 
 If [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed, a Release build also creates an installer, `dist\RadPad-<platform>-setup.exe`, from `installer\RadPad.iss`. It:
 
@@ -44,6 +44,8 @@ If [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed, a Release bui
 - adds RadPad to **Open with** for text files and the file types of the built-in languages, without becoming their default program;
 - optionally adds **Edit with RadPad** to every file's right-click menu;
 - installs over an earlier version, closing RadPad first, and has an uninstaller (settings in `%LOCALAPPDATA%\RadPad` are kept).
+
+A ReleaseShared build makes `dist\RadPad-<platform>-framework-setup.exe` the same way, for the version that uses the shared Windows App Runtime. It installs to the same place as the self-contained installer, so either one replaces the other. Installing it over the self-contained version removes that version's copy of the runtime. If the Windows App Runtime 1.7 isn't installed, it says so at the end and offers to open the download page.
 
 Build options:
 
@@ -117,7 +119,7 @@ This is the first thing to look at when RadPad fails on another PC. Run `RadPad.
 | `RadPad.ico` / `RadPad.rc` | App icon (16–256 px), compiled into the exe and set on the window |
 | `tools/MakeIcon.ps1` | Draws the icon. Run `powershell -File tools/MakeIcon.ps1 -OutIco RadPad/RadPad.ico` after changing it, and copy its 256-pixel preview (`-PreviewDir <folder>`, `icon_256.png`) to `docs/icon.png` for this README |
 | `Version.h` | RadPad's version number, used by the exe's version resource, the About box and the installer |
-| `installer/RadPad.iss` | The Inno Setup installer script, built after a Release build if Inno Setup is installed |
+| `installer/RadPad.iss` | The Inno Setup installer script, built after a Release or ReleaseShared build if Inno Setup is installed |
 
 ## How highlighting works
 Each tab's editor is a `RichEditBox` used as a plain-text editor. After each edit, `Syntax.cpp` tokenizes the whole document, then `MainWindow` recolours only the characters whose colour changed, and only in and near the visible part of the document. More is coloured as you scroll. Colouring a range is slow in RichEdit, so this keeps typing and opening large files responsive.

@@ -1,5 +1,5 @@
 # Builds Release and ReleaseShared, x64 and ARM64, on every push and pull request, and keeps what the build
-# puts in dist (the zip, and for Release the installer and the MSIX for the Store) as artifacts of the run,
+# puts in dist (the zip, the installer, and for Release the MSIX for the Store) as artifacts of the run,
 # one file per artifact.
 # Pushing a version tag (v1.2.3, matching RadPad/Version.h) also publishes a GitHub release with the zips
 # and installers.
@@ -32,7 +32,6 @@ jobs:
 
       # The build makes an installer only if Inno Setup is installed.
       - name: Install Inno Setup
-        if: matrix.configuration == 'Release'
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
             choco install innosetup --no-progress -y
@@ -57,10 +56,9 @@ jobs:
           if-no-files-found: error
 
       - name: Upload installer
-        if: matrix.configuration == 'Release'
         uses: actions/upload-artifact@v7
         with:
-          path: dist/RadPad-${{ matrix.platform }}-setup.exe
+          path: dist/RadPad-${{ matrix.platform }}${{ matrix.configuration == 'ReleaseShared' && '-framework' || '' }}-setup.exe
           archive: false
           if-no-files-found: error
 

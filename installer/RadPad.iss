@@ -1,6 +1,8 @@
 ; Inno Setup script for RadPad. The Release build runs it (see the CreateInstaller target in
 ; RadPad\RadPad.vcxproj), passing these on the command line:
 ;   /DAppVersion=1.0.0  /DPlatform=x64  /DSourceDir=<the build's output folder>  /DOutputDir=<where to write setup>
+; and, for a ReleaseShared build, /DFramework=1. That makes RadPad-<platform>-framework-setup.exe, for the
+; build that uses the shared Windows App Runtime rather than carrying its own copy.
 ; It can also be built by hand with ISCC.exe from the repository root, after a Release build.
 
 #ifndef AppVersion
@@ -31,7 +33,11 @@ PrivilegesRequiredOverridesAllowed=dialog
 DefaultDirName={autopf}\RadPad
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
+#ifdef Framework
+OutputBaseFilename=RadPad-{#Platform}-framework-setup
+#else
 OutputBaseFilename=RadPad-{#Platform}-setup
+#endif
 SetupIconFile=..\RadPad\RadPad.ico
 UninstallDisplayIcon={app}\RadPad.exe
 UninstallDisplayName=RadPad
@@ -56,8 +62,25 @@ Name: "openwith"; Description: "Add RadPad to ""Open with"" for text and code fi
 Name: "contextmenu"; Description: "Add ""Edit with RadPad"" when right-clicking any file"; Flags: unchecked
 
 [Files]
-; Everything the build put in the output folder, apart from files only used during development.
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.pdb,*.lib,*.exp,RadPad.winmd,*.ico"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Everything the build put in the output folder, apart from files only used during development and the
+; WebView2 files, which RadPad doesn't use.
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.pdb,*.lib,*.exp,*.ilk,RadPad.winmd,*.ico,Microsoft.Web.WebView2.Core.*"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+#ifdef Framework
+[InstallDelete]
+; Installing this over the self-contained version: remove that version's copy of the Windows App SDK
+; runtime, so only the shared runtime is used. The files this installer needs are copied afterwards.
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\*.winmd"
+Type: files; Name: "{app}\*.pri"
+Type: files; Name: "{app}\workloads*.json"
+Type: files; Name: "{app}\RestartAgent.exe"
+Type: files; Name: "{app}\WindowsAppRuntime.png"
+Type: filesandordirs; Name: "{app}\Microsoft.UI.Xaml"
+Type: filesandordirs; Name: "{app}\NpuDetect"
+; The runtime's translations, in folders named after languages (en-us, zh-CN, sr-Latn-RS...).
+Type: filesandordirs; Name: "{app}\*-*"
+#endif
 
 [Icons]
 Name: "{autoprograms}\RadPad"; Filename: "{app}\RadPad.exe"
@@ -90,3 +113,40 @@ Root: HKA; Subkey: "Software\Classes\*\shell\RadPad\command"; ValueType: string;
 Filename: "{app}\RadPad.exe"; Description: "Start RadPad"; Flags: nowait postinstall skipifsilent
 
 ; Settings in %LOCALAPPDATA%\RadPad are the user's, so uninstalling leaves them.
+
+#ifdef Framework
+#if Platform == "Win32"
+  #define RuntimeArchitecture "X86"
+#else
+  #define RuntimeArchitecture Platform
+#endif
+[Code]
+// This version needs the Windows App Runtime 1.7 (or a later 1.x). RadPad itself offers to download it when
+// it starts without it, but the installer says so up front. Installation goes ahead either way.
+function WindowsAppRuntimeInstalled(): Boolean;
+var
+  ResultCode: Integer;
+begin
+  // Exit code 0 when a 1.7 runtime package for this architecture is installed for the user. If PowerShell
+  // can't be run, assume it's there rather than warn wrongly.
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -Command "if (Get-AppxPackage -Name Microsoft.WindowsAppRuntime.1.7 | Where-Object Architecture -eq ''{#RuntimeArchitecture}'') { exit 0 } else { exit 1 }"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Result := True
+  else
+    Result := ResultCode = 0;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ErrorCode: Integer;
+begin
+  if (CurStep = ssPostInstall) and not WizardSilent() and not WindowsAppRuntimeInstalled() then
+  begin
+    if MsgBox('RadPad needs the Windows App Runtime 1.7, which isn''t installed on this PC.' + #13#10#13#10 +
+              'Open the download page now? Choose the Windows App Runtime installer for 1.7 ({#Platform}).',
+              mbConfirmation, MB_YESNO) = IDYES then
+      ShellExec('open', 'https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+  end;
+end;
+#endif

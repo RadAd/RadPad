@@ -384,10 +384,14 @@
     After a Release build, also build an installer, dist\RadPad-<platform>-setup.exe, with Inno Setup
     (installer\RadPad.iss), if it's installed. Set InnoSetupCompiler to ISCC.exe's path if it's somewhere
     else, or CreateInstaller=false to skip this step. The installer's version is read from Version.h,
-    the same as the exe's. ReleaseShared builds don't make one: the installer is for the self-contained app.
+    the same as the exe's. A ReleaseShared build makes dist\RadPad-<platform>-framework-setup.exe, which
+    installs the version that uses the shared Windows App Runtime.
   -->
   <PropertyGroup>
-    <CreateInstaller Condition="'$(CreateInstaller)' == '' and '$(Configuration)' == 'Release'">true</CreateInstaller>
+    <CreateInstaller Condition="'$(CreateInstaller)' == '' and '$(Configuration)' != 'Debug'">true</CreateInstaller>
+    <InstallerFrameworkArgument Condition="'$(WindowsAppSDKSelfContained)' != 'true'">/DFramework=1</InstallerFrameworkArgument>
+    <InstallerName>$(ProjectName)-$(Platform)-setup.exe</InstallerName>
+    <InstallerName Condition="'$(WindowsAppSDKSelfContained)' != 'true'">$(ProjectName)-$(Platform)-framework-setup.exe</InstallerName>
     <_VersionHeader>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\Version.h'))</_VersionHeader>
     <RadPadVersion>$([System.Text.RegularExpressions.Regex]::Replace($(_VersionHeader), '(?s).*RADPAD_VERSION_MAJOR\s+(\d+).*', '$1')).$([System.Text.RegularExpressions.Regex]::Replace($(_VersionHeader), '(?s).*RADPAD_VERSION_MINOR\s+(\d+).*', '$1')).$([System.Text.RegularExpressions.Regex]::Replace($(_VersionHeader), '(?s).*RADPAD_VERSION_PATCH\s+(\d+).*', '$1'))</RadPadVersion>
     <InnoSetupCompiler Condition="'$(InnoSetupCompiler)' == '' and Exists('$(MSBuildProgramFiles32)\Inno Setup 6\ISCC.exe')">$(MSBuildProgramFiles32)\Inno Setup 6\ISCC.exe</InnoSetupCompiler>
@@ -397,8 +401,8 @@
   <Target Name="CreateInstaller" AfterTargets="CreateZipPackage" Condition="'$(CreateInstaller)' == 'true'">
     <Message Importance="high" Condition="'$(InnoSetupCompiler)' == ''" Text="$(ProjectName): Inno Setup 6 wasn't found, so no installer was built." />
     <Exec Condition="'$(InnoSetupCompiler)' != ''"
-          Command="&quot;$(InnoSetupCompiler)&quot; /Q /DAppVersion=$(RadPadVersion) /DPlatform=$(Platform) &quot;/DSourceDir=$([System.IO.Path]::GetFullPath('$(OutDir)').TrimEnd('\'))&quot; &quot;/DOutputDir=$([System.IO.Path]::GetFullPath('$(ZipPackageDir)').TrimEnd('\'))&quot; &quot;$(MSBuildProjectDirectory)\..\installer\RadPad.iss&quot;" />
-    <Message Importance="high" Condition="'$(InnoSetupCompiler)' != ''" Text="$(ProjectName) -> $([System.IO.Path]::GetFullPath('$(ZipPackageDir)'))$(ProjectName)-$(Platform)-setup.exe" />
+          Command="&quot;$(InnoSetupCompiler)&quot; /Q /DAppVersion=$(RadPadVersion) /DPlatform=$(Platform) $(InstallerFrameworkArgument) &quot;/DSourceDir=$([System.IO.Path]::GetFullPath('$(OutDir)').TrimEnd('\'))&quot; &quot;/DOutputDir=$([System.IO.Path]::GetFullPath('$(ZipPackageDir)').TrimEnd('\'))&quot; &quot;$(MSBuildProjectDirectory)\..\installer\RadPad.iss&quot;" />
+    <Message Importance="high" Condition="'$(InnoSetupCompiler)' != ''" Text="$(ProjectName) -> $([System.IO.Path]::GetFullPath('$(ZipPackageDir)'))$(InstallerName)" />
   </Target>
   <!--
     After a Release build, also package the app for the Microsoft Store as dist\RadPad-<platform>.msix, with
