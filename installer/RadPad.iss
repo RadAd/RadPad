@@ -36,10 +36,17 @@
 #if Ver < EncodeVer(6, 1, 0)
   #error Inno Setup 6.1 or later is needed.
 #endif
+; Recorded in the registry, so installing the other variant can uninstall this one first (see [Code]).
+#ifdef Framework
+  #define Variant "framework"
+#else
+  #define Variant "self-contained"
+#endif
 
 [Setup]
 ; AppId identifies RadPad to Windows across versions, so a new installer upgrades the old install.
 ; Never change it.
+; Both variants share it, so installing one replaces the other. Its uninstall key is named in [Code].
 AppId={{6E3F2B8A-9C41-4D7E-A5B2-3F8C1D0E7A64}
 AppName=RadPad
 AppVersion={#AppVersion}
@@ -79,6 +86,11 @@ MinVersion=10.0.17763
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; Flags: unchecked
 Name: "openwith"; Description: "Add RadPad to ""Open with"" for text and code files"
 Name: "contextmenu"; Description: "Add ""Edit with RadPad"" when right-clicking any file"; Flags: unchecked
+#ifdef Framework
+; Only listed when the PC doesn't have a suitable Windows App Runtime.
+Name: "runtime"; Description: "Download and install the Windows App Runtime {#RuntimeMajorMinor} from Microsoft (about 70 MB). RadPad needs it."; \
+    GroupDescription: "Required component:"; Check: RuntimeMissing
+#endif
 
 [Files]
 ; The files needed to run RadPad, as staged by the build.
@@ -103,16 +115,6 @@ Type: files; Name: "{app}\WindowsAppSdk.AppxDeploymentExtensions*"
 Type: files; Name: "{app}\WindowsAppRuntime.DeploymentExtensions.OneCore.dll"
 Type: files; Name: "{app}\WindowsAppRuntime.png"
 Type: files; Name: "{app}\RestartAgent.exe"
-#ifdef Framework
-; Installing this over the self-contained version: remove that version's copy of the Windows App SDK
-; runtime, so only the shared runtime is used. The files this installer needs are copied afterwards.
-Type: files; Name: "{app}\*.dll"
-Type: files; Name: "{app}\*.winmd"
-Type: files; Name: "{app}\*.pri"
-Type: filesandordirs; Name: "{app}\Microsoft.UI.Xaml"
-; The runtime's translations, in folders named after languages (en-us, zh-CN, sr-Latn-RS...).
-Type: filesandordirs; Name: "{app}\*-*"
-#endif
 
 [Icons]
 Name: "{autoprograms}\RadPad"; Filename: "{app}\RadPad.exe"
@@ -140,6 +142,8 @@ Root: HKA; Subkey: "Software\Classes\Applications\RadPad.exe\SupportedTypes"; Va
 Root: HKA; Subkey: "Software\Classes\*\shell\RadPad"; ValueType: string; ValueData: "Edit with RadPad"; Flags: uninsdeletekey; Tasks: contextmenu
 Root: HKA; Subkey: "Software\Classes\*\shell\RadPad"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\RadPad.exe,0"; Tasks: contextmenu
 Root: HKA; Subkey: "Software\Classes\*\shell\RadPad\command"; ValueType: string; ValueData: """{app}\RadPad.exe"" ""%1"""; Tasks: contextmenu
+; Which variant is installed (RadPad itself keeps nothing in the registry).
+Root: HKA; Subkey: "Software\RadPad"; ValueType: string; ValueName: "InstalledVariant"; ValueData: "{#Variant}"; Flags: uninsdeletevalue uninsdeletekeyifempty
 
 [Run]
 Filename: "{app}\RadPad.exe"; Description: "Start RadPad"; Flags: nowait postinstall skipifsilent
@@ -156,12 +160,14 @@ Filename: "{app}\RadPad.exe"; Description: "Start RadPad"; Flags: nowait postins
 #endif
 ; Microsoft's installer for the Windows App Runtime release RadPad was built with.
 #define RuntimeInstallerUrl "https://aka.ms/windowsappsdk/" + RuntimeMajorMinor + "/" + RuntimeRelease + "/windowsappruntimeinstall-" + RuntimeArchitecture + ".exe"
+#endif
 
 [Code]
+#ifdef Framework
 // The framework version needs the Windows App Runtime {#RuntimeMajorMinor}, version {#RuntimeMinVersion} or later, for
-// its architecture. If the PC doesn't have it, the installer downloads Microsoft's runtime installer and runs it
-// quietly before installing RadPad: for the current user, or for everyone when installing for all users (as
-// administrator). If that fails, RadPad is installed anyway; it offers the download itself when it starts.
+// its architecture. If the PC doesn't have it, the Tasks page lists the "runtime" task, ticked. With it ticked,
+// clicking Install downloads Microsoft's runtime installer and runs it quietly, before RadPad's files are installed.
+// Without the runtime, RadPad offers the download itself when it starts.
 var
   DownloadPage: TDownloadWizardPage;
   RuntimeState: Integer; // 0 not checked yet, 1 installed, 2 missing
@@ -193,7 +199,8 @@ begin
   Log(Format('Windows App Runtime {#RuntimeMajorMinor} >= {#RuntimeMinVersion} ({#RuntimeArchitecture}) check: %d', [Result]));
 end;
 
-// Whether the runtime needs installing. Checked once; when it can't be told, it's assumed to be there.
+// Whether the runtime needs installing: the Check for the "runtime" task. Checked once; when it can't be told,
+// it's assumed to be there.
 function RuntimeMissing(): Boolean;
 begin
   if RuntimeState = 0 then
@@ -211,67 +218,110 @@ begin
   DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), 'Downloading the Windows App Runtime {#RuntimeMajorMinor}, which RadPad needs...', nil);
 end;
 
-// Interactive installs download it with a progress page when Install is clicked.
+// When Install is clicked with the "runtime" task ticked: downloads the runtime installer and runs it, for the
+// current user, or for everyone when installing for all users. Silent installs come here too, and their
+// questions take the default answer: install RadPad anyway.
 function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  ResultCode: Integer;
 begin
   Result := True;
-  if (CurPageID = wpReady) and RuntimeMissing() and not RuntimeDownloaded then
-  begin
-    DownloadPage.Clear;
-    DownloadPage.Add('{#RuntimeInstallerUrl}', 'WindowsAppRuntimeInstall.exe', '');
-    DownloadPage.Show;
-    try
+  if (CurPageID <> wpReady) or not WizardIsTaskSelected('runtime') or not RuntimeMissing() then
+    exit;
+  DownloadPage.Clear;
+  DownloadPage.Add('{#RuntimeInstallerUrl}', 'WindowsAppRuntimeInstall.exe', '');
+  DownloadPage.Show;
+  try
+    if not RuntimeDownloaded then
+    begin
       try
         DownloadPage.Download;
         RuntimeDownloaded := True;
       except
-        if not DownloadPage.AbortedByUser then
+        // Cancelled: stay on the Ready page, from where Back leads to the task, to untick it.
+        if DownloadPage.AbortedByUser then
+          Result := False
+        else
+        begin
           Log('Downloading the Windows App Runtime failed: ' + GetExceptionMessage);
-        Result := MsgBox('The Windows App Runtime {#RuntimeMajorMinor}, which RadPad needs, couldn''t be downloaded:' + #13#10 +
-                         AddPeriod(GetExceptionMessage) + #13#10#13#10 +
-                         'Install RadPad anyway? It will offer to download the runtime when it starts.',
-                         mbConfirmation, MB_YESNO) = IDYES;
+          Result := SuppressibleMsgBox('The Windows App Runtime {#RuntimeMajorMinor}, which RadPad needs, couldn''t be downloaded:' + #13#10 +
+                                       AddPeriod(GetExceptionMessage) + #13#10#13#10 +
+                                       'Install RadPad anyway? It will offer to download the runtime when it starts.',
+                                       mbError, MB_YESNO, IDYES) = IDYES;
+        end;
+        exit;
       end;
-    finally
-      DownloadPage.Hide;
     end;
-  end;
-end;
 
-// Installs the runtime before RadPad's files. Silent installs download it here, without a progress page.
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  ResultCode: Integer;
-begin
-  Result := '';
-  if not RuntimeMissing() then
-    exit;
-  if not RuntimeDownloaded then
-  begin
-    try
-      DownloadTemporaryFile('{#RuntimeInstallerUrl}', 'WindowsAppRuntimeInstall.exe', '', nil);
-      RuntimeDownloaded := True;
-    except
-      Log('Downloading the Windows App Runtime failed: ' + GetExceptionMessage);
-    end;
-  end;
-  if RuntimeDownloaded then
-  begin
-    WizardForm.PreparingLabel.Caption := 'Installing the Windows App Runtime {#RuntimeMajorMinor}...';
-    WizardForm.PreparingLabel.Visible := True;
+    DownloadPage.SetText('Installing the Windows App Runtime {#RuntimeMajorMinor}...', '');
+    DownloadPage.SetProgress(0, 0);
     if Exec(ExpandConstant('{tmp}\WindowsAppRuntimeInstall.exe'), '--quiet', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
       Log(Format('Windows App Runtime installer exit code: 0x%.8x', [ResultCode]))
     else
       Log('Windows App Runtime installer couldn''t be started: ' + SysErrorMessage(ResultCode));
-    WizardForm.PreparingLabel.Visible := False;
+    // Judged by whether it's installed now, rather than the exit code: installing for everyone can fail and fall
+    // back to the current user, which is enough.
+    if CheckRuntime() = 1 then
+      Result := SuppressibleMsgBox('The Windows App Runtime {#RuntimeMajorMinor}, which RadPad needs, couldn''t be installed.' + #13#10#13#10 +
+                                   'Install RadPad anyway? It will offer to download the runtime when it starts.',
+                                   mbError, MB_YESNO, IDYES) = IDYES
+    else
+      RuntimeState := 1;
+  finally
+    DownloadPage.Hide;
   end;
-  // Judged by whether it's installed now, rather than the exit code: installing for everyone can fail and fall
-  // back to the current user, which is enough.
-  if CheckRuntime() = 1 then
-    SuppressibleMsgBox('The Windows App Runtime {#RuntimeMajorMinor}, which RadPad needs, couldn''t be installed. ' +
-                       'RadPad will be installed anyway, and will offer to download the runtime when it starts.',
-                       mbInformation, MB_OK, IDOK)
-  else
-    RuntimeState := 1;
 end;
 #endif
+
+// Installing over the other variant (self-contained or framework) uninstalls that first, so none of its files
+// are left behind, such as the self-contained version's copy of the Windows App SDK runtime.
+
+// The installed variant. Installers before this one didn't record it, but only the self-contained version has
+// the runtime's files.
+function InstalledVariant(InstallLocation: String): String;
+begin
+  if not RegQueryStringValue(HKA, 'Software\RadPad', 'InstalledVariant', Result) then
+  begin
+    if FileExists(AddBackslash(InstallLocation) + 'Microsoft.UI.Xaml.dll') then
+      Result := 'self-contained'
+    else
+      Result := 'framework';
+  end;
+end;
+
+procedure UninstallOtherVariant();
+var
+  UninstallKey, Uninstaller, InstallLocation, Variant: String;
+  ResultCode, I: Integer;
+begin
+  UninstallKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E3F2B8A-9C41-4D7E-A5B2-3F8C1D0E7A64}_is1';
+  if not RegQueryStringValue(HKA, UninstallKey, 'UninstallString', Uninstaller) or
+     not RegQueryStringValue(HKA, UninstallKey, 'InstallLocation', InstallLocation) then
+    exit;
+  Variant := InstalledVariant(InstallLocation);
+  if CompareText(Variant, '{#Variant}') = 0 then
+    exit;
+  Log('Uninstalling the ' + Variant + ' version first');
+  Uninstaller := RemoveQuotes(Uninstaller);
+  if not Exec(Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    Log('The uninstaller couldn''t be started: ' + SysErrorMessage(ResultCode));
+    exit;
+  end;
+  // The uninstaller runs a copy of itself and returns at once; that copy deletes unins*.exe last. Wait for it
+  // (up to 30 seconds), so it can't remove files this installs.
+  for I := 1 to 60 do
+  begin
+    if not FileExists(Uninstaller) then
+      break;
+    Sleep(500);
+  end;
+end;
+
+// Just before files are installed: by then Setup has closed a running RadPad (CloseApplications), so the
+// uninstaller isn't left with files in use, which it would otherwise delete at the next restart.
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    UninstallOtherVariant();
+end;
