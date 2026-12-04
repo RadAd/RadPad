@@ -1,8 +1,9 @@
-; Inno Setup script for RadPad. The Release build runs it (see the CreateInstaller target in
-; RadPad\RadPad.vcxproj), passing these on the command line:
-;   /DAppVersion=1.0.0  /DPlatform=x64  /DSourceDir=<folder of files to install>  /DOutputDir=<where to write setup>
+; Inno Setup script for RadPad (Inno Setup 6.3 or later). The Release build runs it (see the CreateInstaller target
+; in RadPad\RadPad.vcxproj), passing these on the command line:
+;   /DPlatform=x64  /DSourceDir=<folder of files to install>  /DOutputDir=<where to write setup>
 ; SourceDir is the folder the build stages the files needed to run RadPad in, the same ones the zip has
 ; (see StagePackageFiles and PackageExclude in RadPad\RadPad.vcxproj), so this script installs all of it.
+; The version is RadPad.exe's (from RadPad\Version.h); /DAppVersion=<version> overrides it.
 ;
 ; A ReleaseShared build also passes /DFramework=1 and the Windows App Runtime's details, read from the Windows App
 ; SDK's Runtime NuGet package (see WindowsAppSdkRuntimePackage in RadPad\RadPad.vcxproj):
@@ -12,17 +13,26 @@
 ; That makes RadPad-<platform>-framework-setup.exe, for the build that uses the shared Windows App Runtime rather
 ; than carrying its own copy. It installs that runtime too if the PC doesn't have it (see [Code] at the end).
 ;
-; It can also be built by hand with ISCC.exe from the repository root, after a Release build.
-; Needs Inno Setup 6.1 or later, for downloading the runtime.
+; It can also be built by hand with ISCC.exe, after a Release build, for example from the repository root:
+;   ISCC installer\RadPad.iss /DPlatform=x64 /DSourceDir=%CD%\RadPad\x64\Release\package\RadPad
 
+#if Ver < EncodeVer(6, 3, 0)
+  #error Inno Setup 6.3 or later is needed (for the x64compatible architecture identifier).
+#endif
+#ifndef SourceDir
+  #error SourceDir must name the folder of files to install, e.g. /DSourceDir=<repository>\RadPad\x64\Release\package\RadPad
+#endif
+#if !FileExists(SourceDir + "\RadPad.exe")
+  #error RadPad.exe isn't in SourceDir
+#endif
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion GetStringFileInfo(SourceDir + "\RadPad.exe", "ProductVersion")
+#endif
+#if AppVersion == ""
+  #error RadPad.exe has no ProductVersion in its version resource
 #endif
 #ifndef Platform
   #define Platform "x64"
-#endif
-#ifndef SourceDir
-  #define SourceDir "..\RadPad\RadPad\x64\Release\package\RadPad"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\dist"
@@ -31,9 +41,6 @@
   #if !Defined(RuntimeRelease) || !Defined(RuntimeMajorMinor) || !Defined(RuntimePackage) || !Defined(RuntimeMinVersion)
     #error Framework=1 needs RuntimeRelease, RuntimeMajorMinor, RuntimePackage and RuntimeMinVersion (the ReleaseShared build passes them).
   #endif
-#endif
-#if Ver < EncodeVer(6, 1, 0)
-  #error Inno Setup 6.1 or later is needed.
 #endif
 ; Recorded in the registry, so installing the other variant can uninstall this one first (see [Code]).
 #ifdef Framework
@@ -50,7 +57,10 @@ AppId={{6E3F2B8A-9C41-4D7E-A5B2-3F8C1D0E7A64}
 AppName=RadPad
 AppVersion={#AppVersion}
 AppVerName=RadPad {#AppVersion}
-VersionInfoVersion={#AppVersion}
+; The version resource of the setup .exe itself.
+VersionInfoVersion={#GetVersionNumbersString(SourceDir + "\RadPad.exe")}
+VersionInfoProductVersion={#AppVersion}
+VersionInfoDescription=RadPad Setup
 ; Installs for the current user, without needing administrator rights, into
 ; %LOCALAPPDATA%\Programs\RadPad. The user can choose to install for everyone instead.
 PrivilegesRequired=lowest
@@ -117,6 +127,7 @@ Type: files; Name: "{app}\RestartAgent.exe"
 ; The date and time pickers (their translations, in the language folders, are deleted in [Code]), and the metadata
 ; of SDK features RadPad doesn't use.
 Type: files; Name: "{app}\Microsoft.UI.Xaml.Phone.dll"
+Type: files; Name: "{app}\Microsoft.UI.Designer.dll"
 Type: files; Name: "{app}\Microsoft.Windows.AppNotifications.winmd"
 Type: files; Name: "{app}\Microsoft.Windows.AppNotifications.Builder.winmd"
 Type: files; Name: "{app}\Microsoft.Windows.BadgeNotifications.winmd"

@@ -377,7 +377,8 @@
     - WebView2, which the Windows App SDK's WinUI package brings in but RadPad doesn't use, and the map control's
       page, which needs it;
     - parts of the self-contained Windows App SDK runtime for features RadPad doesn't use: WinUI's date and time
-      pickers (Microsoft.UI.Xaml.Phone, and its translations), and the metadata of the SDK's APIs for push and app
+      pickers (Microsoft.UI.Xaml.Phone, and its translations), Microsoft.UI.Designer (design-time
+      support, which RadPad doesn't load; RadSwitch2 leaves it out too), and the metadata of the SDK's APIs for push and app
       notifications, background tasks, app lifecycle, camera capture, file pickers, power, OAuth, access control,
       deploying the runtime, storage and system; push notifications' proxy, and restarting the app. If a future
       change uses one of these features, take its files off this list;
@@ -389,7 +390,7 @@
     <PackageExclude>
       $(OutDir)**\*.pdb;$(OutDir)**\*.lib;$(OutDir)**\*.exp;$(OutDir)**\*.ilk;$(OutDir)$(TargetName).winmd;$(OutDir)*.ico;
       $(OutDir)Microsoft.Web.WebView2.Core.*;$(OutDir)Microsoft.UI.Xaml\Assets\map.html;
-      $(OutDir)Microsoft.UI.Xaml.Phone.dll;$(OutDir)**\Microsoft.UI.Xaml.Phone.dll.mui;
+      $(OutDir)Microsoft.UI.Xaml.Phone.dll;$(OutDir)**\Microsoft.UI.Xaml.Phone.dll.mui;$(OutDir)Microsoft.UI.Designer.dll;
       $(OutDir)Microsoft.Windows.PushNotifications.winmd;$(OutDir)PushNotificationsLongRunningTask.ProxyStub.dll;
       $(OutDir)Microsoft.Windows.AppNotifications.winmd;$(OutDir)Microsoft.Windows.AppNotifications.Builder.winmd;$(OutDir)Microsoft.Windows.BadgeNotifications.winmd;
       $(OutDir)Microsoft.Windows.ApplicationModel.Background.winmd;$(OutDir)Microsoft.Windows.ApplicationModel.Background.UniversalBGTask.winmd;
@@ -416,9 +417,9 @@
   </Target>
   <!--
     After a Release build, also build an installer, dist\RadPad-<platform>-setup.exe, with Inno Setup
-    (installer\RadPad.iss), if it's installed. It installs the same files as the zip has. Set InnoSetupCompiler to ISCC.exe's path if it's somewhere
-    else, or CreateInstaller=false to skip this step. The installer's version is read from Version.h,
-    the same as the exe's. A ReleaseShared build makes dist\RadPad-<platform>-framework-setup.exe, which
+    (installer\RadPad.iss), if Inno Setup 6.3 or later is installed. It installs the same files as the zip has. Set
+    InnoSetupCompiler to ISCC.exe's path if it's somewhere else, or CreateInstaller=false to skip this step. The
+    installer takes its version from RadPad.exe's version resource (from Version.h). A ReleaseShared build makes dist\RadPad-<platform>-framework-setup.exe, which
     installs the version that uses the shared Windows App Runtime.
   -->
   <PropertyGroup>
@@ -445,8 +446,6 @@
     <InstallerFrameworkArgument Condition="'$(WindowsAppSDKSelfContained)' != 'true'">/DFramework=1 /DRuntimeRelease=$(WindowsAppRuntimeRelease) /DRuntimeMajorMinor=$(WindowsAppRuntimeMajorMinor) /DRuntimePackage=$(WindowsAppRuntimePackage) /DRuntimeMinVersion=$(WindowsAppRuntimeMinVersion)</InstallerFrameworkArgument>
     <InstallerName>$(ProjectName)-$(Platform)-setup.exe</InstallerName>
     <InstallerName Condition="'$(WindowsAppSDKSelfContained)' != 'true'">$(ProjectName)-$(Platform)-framework-setup.exe</InstallerName>
-    <_VersionHeader>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\Version.h'))</_VersionHeader>
-    <RadPadVersion>$([System.Text.RegularExpressions.Regex]::Replace($(_VersionHeader), '(?s).*RADPAD_VERSION_MAJOR\s+(\d+).*', '$1')).$([System.Text.RegularExpressions.Regex]::Replace($(_VersionHeader), '(?s).*RADPAD_VERSION_MINOR\s+(\d+).*', '$1')).$([System.Text.RegularExpressions.Regex]::Replace($(_VersionHeader), '(?s).*RADPAD_VERSION_PATCH\s+(\d+).*', '$1'))</RadPadVersion>
     <InnoSetupCompiler Condition="'$(InnoSetupCompiler)' == '' and Exists('$(MSBuildProgramFiles32)\Inno Setup 6\ISCC.exe')">$(MSBuildProgramFiles32)\Inno Setup 6\ISCC.exe</InnoSetupCompiler>
     <InnoSetupCompiler Condition="'$(InnoSetupCompiler)' == '' and Exists('$(ProgramW6432)\Inno Setup 6\ISCC.exe')">$(ProgramW6432)\Inno Setup 6\ISCC.exe</InnoSetupCompiler>
     <InnoSetupCompiler Condition="'$(InnoSetupCompiler)' == '' and Exists('$(LOCALAPPDATA)\Programs\Inno Setup 6\ISCC.exe')">$(LOCALAPPDATA)\Programs\Inno Setup 6\ISCC.exe</InnoSetupCompiler>
@@ -456,7 +455,7 @@
     <Error Condition="'$(InnoSetupCompiler)' != '' and '$(InstallerFrameworkArgument)' != '' and ('$(_WindowsAppSdkPatch)' == '' or '$(WindowsAppRuntimePackage)' == '' or '$(WindowsAppRuntimeMinVersion)' == '')"
            Text="The Windows App Runtime versions couldn't be read from $(_WindowsAppSdkVersionHeader). Is WindowsAppSdkRuntimePackage the Microsoft.WindowsAppSDK.Runtime package in packages.config?" />
     <Exec Condition="'$(InnoSetupCompiler)' != ''"
-          Command="&quot;$(InnoSetupCompiler)&quot; /Q /DAppVersion=$(RadPadVersion) /DPlatform=$(Platform) $(InstallerFrameworkArgument) &quot;/DSourceDir=$(PackageStagingDir.TrimEnd('\'))&quot; &quot;/DOutputDir=$([System.IO.Path]::GetFullPath('$(ZipPackageDir)').TrimEnd('\'))&quot; &quot;$(MSBuildProjectDirectory)\..\installer\RadPad.iss&quot;" />
+          Command="&quot;$(InnoSetupCompiler)&quot; /Q /DPlatform=$(Platform) $(InstallerFrameworkArgument) &quot;/DSourceDir=$(PackageStagingDir.TrimEnd('\'))&quot; &quot;/DOutputDir=$([System.IO.Path]::GetFullPath('$(ZipPackageDir)').TrimEnd('\'))&quot; &quot;$(MSBuildProjectDirectory)\..\installer\RadPad.iss&quot;" />
     <Message Importance="high" Condition="'$(InnoSetupCompiler)' != ''" Text="$(ProjectName) -> $([System.IO.Path]::GetFullPath('$(ZipPackageDir)'))$(InstallerName)" />
   </Target>
   <!--

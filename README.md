@@ -37,15 +37,18 @@ A **ReleaseShared** build creates `dist\RadPad-<platform>-framework.zip` and `di
 
 GitHub builds Release and ReleaseShared, x64 and ARM64, on every push and pull request (`.github/workflows/build.yml`). Each run's page lists the zips and installers, and for Release the MSIX files, as artifacts. Each file is its own artifact, so downloading one gives the file itself, not a zip containing it. To publish a release, set the version in `RadPad/Version.h`, commit, then tag and push the tag (`git tag v1.2.3`, `git push origin v1.2.3`): the build then creates a GitHub release with notes from the changes since the last tag and the zips and installers attached. It fails if the tag doesn't match `Version.h`.
 
-If [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed, a Release build also creates an installer, `dist\RadPad-<platform>-setup.exe`, from `installer\RadPad.iss`. It:
+If [Inno Setup 6.3 or later](https://jrsoftware.org/isinfo.php) is installed, a Release build also creates an installer, `dist\RadPad-<platform>-setup.exe`, from `installer\RadPad.iss`. It:
 
 - installs for the current user without administrator rights, into `%LOCALAPPDATA%\Programs\RadPad` (or for all users, if chosen);
 - adds a Start menu shortcut, and optionally a desktop shortcut;
 - adds RadPad to **Open with** for text files and the file types of the built-in languages, without becoming their default program;
 - optionally adds **Edit with RadPad** to every file's right-click menu;
-- installs over an earlier version, closing RadPad first, and has an uninstaller (settings in `%LOCALAPPDATA%\RadPad` are kept).
+- installs over an earlier version, closing RadPad first, and has an uninstaller (settings in `%LOCALAPPDATA%\RadPad` are kept);
+- takes its version from `RadPad.exe` (set in `RadPad\Version.h`).
 
-A ReleaseShared build makes `dist\RadPad-<platform>-framework-setup.exe` the same way, for the version that uses the shared Windows App Runtime. It installs to the same place as the self-contained installer, so either one replaces the other: installing one variant over the other uninstalls the other first, so none of its files are left behind. If the PC doesn't have the Windows App Runtime that RadPad was built with, the installer's options include downloading and installing it (about 120 MB), ticked. With that option, clicking Install downloads Microsoft's runtime installer for that release and runs it quietly before installing RadPad. Silent installs do this too, unless `/TASKS` leaves out `runtime`. If the download or install fails, the installer asks whether to install RadPad anyway; silent installs go ahead. Without the runtime, RadPad offers the download when it starts. The build reads the runtime release, its package name and the minimum version from the Windows App SDK's Runtime NuGet package, named by `WindowsAppSdkRuntimePackage` in `RadPad.vcxproj`, so update that property when you update the SDK. Inno Setup 6.1 or later is needed.
+To build the installer by hand after a Release build, run Inno Setup's `ISCC.exe` with the staged files, e.g. from the repository root: `ISCC installer\RadPad.iss /DPlatform=x64 /DSourceDir=%CD%\RadPad\x64\Release\package\RadPad`.
+
+A ReleaseShared build makes `dist\RadPad-<platform>-framework-setup.exe` the same way, for the version that uses the shared Windows App Runtime. It installs to the same place as the self-contained installer, so either one replaces the other: installing one variant over the other uninstalls the other first, so none of its files are left behind. If the PC doesn't have the Windows App Runtime that RadPad was built with, the installer's options include downloading and installing it (about 120 MB), ticked. With that option, clicking Install downloads Microsoft's runtime installer for that release and runs it quietly before installing RadPad. Silent installs do this too, unless `/TASKS` leaves out `runtime`. If the download or install fails, the installer asks whether to install RadPad anyway; silent installs go ahead. Without the runtime, RadPad offers the download when it starts. The build reads the runtime release, its package name and the minimum version from the Windows App SDK's Runtime NuGet package, named by `WindowsAppSdkRuntimePackage` in `RadPad.vcxproj`, so update that property when you update the SDK.
 
 Build options:
 
