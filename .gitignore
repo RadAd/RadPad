@@ -13,3 +13,4 @@ packages/
 RadPad/XamlMetaDataProvider.cpp
 RadPad/XamlMetaDataProvider.idl
 dist/
+*.aps
