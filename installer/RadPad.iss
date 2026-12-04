@@ -4,8 +4,11 @@
 ; SourceDir is the folder the build stages the files needed to run RadPad in, the same ones the zip has
 ; (see StagePackageFiles and PackageExclude in RadPad\RadPad.vcxproj), so this script installs all of it.
 ;
-; A ReleaseShared build also passes /DFramework=1 and the Windows App SDK's versions, read from its NuGet package:
-;   /DRuntimeRelease=1.7.260224002  /DRuntimeMajorMinor=1.7  /DRuntimeMinVersion=7000.785.2325.0
+; A ReleaseShared build also passes /DFramework=1 and the Windows App Runtime's details, read from the Windows App
+; SDK's Runtime NuGet package (see WindowsAppSdkRuntimePackage in RadPad\RadPad.vcxproj):
+;   /DRuntimeRelease=2.7.0  /DRuntimeMajorMinor=2.7  /DRuntimePackage=Microsoft.WindowsAppRuntime.2  /DRuntimeMinVersion=2.7.0.0
+; RuntimeRelease and RuntimeMajorMinor pick Microsoft's runtime installer to download; RuntimePackage is the runtime's
+; framework package, and RuntimeMinVersion the oldest version of it that will do.
 ; That makes RadPad-<platform>-framework-setup.exe, for the build that uses the shared Windows App Runtime rather
 ; than carrying its own copy. It installs that runtime too if the PC doesn't have it (see [Code] at the end).
 ;
@@ -24,14 +27,10 @@
 #ifndef OutputDir
   #define OutputDir "..\dist"
 #endif
-#ifndef RuntimeRelease
-  #define RuntimeRelease "1.7.260224002"
-#endif
-#ifndef RuntimeMajorMinor
-  #define RuntimeMajorMinor "1.7"
-#endif
-#ifndef RuntimeMinVersion
-  #define RuntimeMinVersion "7000.785.2325.0"
+#ifdef Framework
+  #if !Defined(RuntimeRelease) || !Defined(RuntimeMajorMinor) || !Defined(RuntimePackage) || !Defined(RuntimeMinVersion)
+    #error Framework=1 needs RuntimeRelease, RuntimeMajorMinor, RuntimePackage and RuntimeMinVersion (the ReleaseShared build passes them).
+  #endif
 #endif
 #if Ver < EncodeVer(6, 1, 0)
   #error Inno Setup 6.1 or later is needed.
@@ -88,7 +87,7 @@ Name: "openwith"; Description: "Add RadPad to ""Open with"" for text and code fi
 Name: "contextmenu"; Description: "Add ""Edit with RadPad"" when right-clicking any file"; Flags: unchecked
 #ifdef Framework
 ; Only listed when the PC doesn't have a suitable Windows App Runtime.
-Name: "runtime"; Description: "Download and install the Windows App Runtime {#RuntimeMajorMinor} from Microsoft (about 70 MB). RadPad needs it."; \
+Name: "runtime"; Description: "Download and install the Windows App Runtime {#RuntimeMajorMinor} from Microsoft (about 120 MB). RadPad needs it."; \
     GroupDescription: "Required component:"; Check: RuntimeMissing
 #endif
 
@@ -179,21 +178,24 @@ var
   Script: String;
   ResultCode: Integer;
 begin
-  // The framework package for this architecture, new enough. Windows 10 also needs the package that lets
-  // unpackaged apps use it (the DDLM); Windows 11 has that built in.
+  // The framework package ({#RuntimePackage}) for this architecture, at least version {#RuntimeMinVersion} and with
+  // the same major version. Windows 10 also needs the package that lets unpackaged apps use it (the DDLM); Windows 11
+  // has that built in. DDLMs of the 1.x runtimes are numbered 5001.x, 8000.x and so on, so the major version must
+  // match. The script exits with 10 or 11, because PowerShell exits with 1 itself when it can't run the script.
   Script :=
     'try { ' +
       '$min = [version]''{#RuntimeMinVersion}''; ' +
-      '$found = { param($name) [bool](Get-AppxPackage -Name $name | Where-Object { $_.Architecture -eq ''{#RuntimeArchitecture}'' -and [version]$_.Version -ge $min }) }; ' +
-      'if (-not (& $found ''Microsoft.WindowsAppRuntime.{#RuntimeMajorMinor}'')) { exit 1 }; ' +
-      'if ([Environment]::OSVersion.Version.Build -lt 22000 -and -not (& $found ''Microsoft.WinAppRuntime.DDLM.*'')) { exit 1 }; ' +
-      'exit 0 ' +
-    '} catch { exit 2 }';
+      '$found = { param($name) [bool](Get-AppxPackage -Name $name | Where-Object { ' +
+        '$v = [version]$_.Version; $_.Architecture -eq ''{#RuntimeArchitecture}'' -and $v.Major -eq $min.Major -and $v -ge $min }) }; ' +
+      'if (-not (& $found ''{#RuntimePackage}'')) { exit 11 }; ' +
+      'if ([Environment]::OSVersion.Version.Build -lt 22000 -and -not (& $found ''Microsoft.WinAppRuntime.DDLM.*'')) { exit 11 }; ' +
+      'exit 10 ' +
+    '} catch { exit 12 }';
   // The 64-bit PowerShell on 64-bit Windows: Get-AppxPackage doesn't work in the 32-bit one.
   if Exec(ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe'),
           '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + Script + '"',
-          '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode >= 0) and (ResultCode <= 2) then
-    Result := ResultCode
+          '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode >= 10) and (ResultCode <= 12) then
+    Result := ResultCode - 10
   else
     Result := 2;
   Log(Format('Windows App Runtime {#RuntimeMajorMinor} >= {#RuntimeMinVersion} ({#RuntimeArchitecture}) check: %d', [Result]));

@@ -3,10 +3,12 @@ x64/
 ARM64/
 Debug/
 Release/
+ReleaseShared/
 RadPad/x64/
 RadPad/ARM64/
 RadPad/Debug/
 RadPad/Release/
+RadPad/ReleaseShared/
 RadPad/Generated Files/
 packages/
 *.user

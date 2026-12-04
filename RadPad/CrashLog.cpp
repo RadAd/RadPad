@@ -5,6 +5,7 @@
 
 #include <cstdarg>
 #include <winrt/Microsoft.Windows.ApplicationModel.WindowsAppRuntime.h>
+#include <WindowsAppSDK-VersionInfo.h>
 
 namespace
 {
@@ -38,11 +39,18 @@ namespace
 
     std::wstring WindowsAppSdkInfo()
     {
+        // The release RadPad was built with, from the SDK's header. RuntimeInfo gives the version of the shared
+        // runtime package; a self-contained build doesn't use that, but its own copy, of the same release, from
+        // RadPad's folder (so RuntimeInfo and ReleaseInfo report nothing and 0.0.0 there).
+        std::wstring built = Format(L"%d.%d.%d", WINDOWSAPPSDK_RELEASE_MAJOR, WINDOWSAPPSDK_RELEASE_MINOR, WINDOWSAPPSDK_RELEASE_PATCH);
+#ifdef MICROSOFT_WINDOWSAPPSDK_SELFCONTAINED
+        return L"built with " + built + L", self-contained";
+#else
         using namespace winrt::Microsoft::Windows::ApplicationModel::WindowsAppRuntime;
-        std::wstring built = L"unknown", running = L"unknown";
-        try { built = ReleaseInfo::AsString(); } catch (...) {}
+        std::wstring running = L"unknown";
         try { running = RuntimeInfo::AsString(); } catch (...) {}
         return L"built with " + built + L", running " + running;
+#endif
     }
 
     std::wstring XamlLocation()

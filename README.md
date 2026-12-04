@@ -3,7 +3,7 @@
 [![Build](https://img.shields.io/github/actions/workflow/status/RadAd/RadPad/build.yml?branch=master&label=build)](https://github.com/RadAd/RadPad/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/RadAd/RadPad)](https://github.com/RadAd/RadPad/releases/latest)
 
-A tabbed Notepad clone built with WinUI 3 (Windows App SDK 1.7) and C++/WinRT.
+A tabbed Notepad clone built with WinUI 3 (Windows App SDK 2.7) and C++/WinRT.
 
 ## Requirements
 - Visual Studio 2022 with **Desktop development with C++** and **WinUI application development** (including *C++ WinUI app development tools*)
@@ -20,7 +20,7 @@ There are two kinds of build. They come from separate configurations because the
 | Configuration | Windows App SDK runtime | Needs on the target PC |
 | --- | --- | --- |
 | `Debug`, `Release` | **Self-contained**: the runtime DLLs are copied next to `RadPad.exe` | Nothing |
-| `ReleaseShared` | **Framework-dependent**: uses the shared Windows App Runtime installed on the PC, so the output is much smaller | Windows App Runtime **1.7 or a later 1.x** |
+| `ReleaseShared` | **Framework-dependent**: uses the shared Windows App Runtime installed on the PC, so the output is much smaller | Windows App Runtime **2.7 or a later 2.x** |
 
 The `ReleaseShared` build finds the installed runtime at startup. If no suitable version is installed, it shows a prompt offering to download it. The runtime is shared by all apps that use it and is updated independently of RadPad. Users can install it with Microsoft's Windows App Runtime installer (from the Windows App SDK downloads page), and many PCs already have it.
 
@@ -31,7 +31,7 @@ msbuild RadPad.sln -p:Configuration=ReleaseShared -p:Platform=x64
 ```
 
 ## Packaging
-Every **Release** build also creates `dist\RadPad-<platform>.zip` (e.g. `dist\RadPad-x64.zip`). It contains a `RadPad` folder with everything needed to run the app, including the Visual C++ runtime DLLs it uses, so it runs on any Windows 10 or 11 PC without installing anything else. Unzip it anywhere and run `RadPad.exe`. The zip, and the installer and MSIX below, have only the files needed to run. The build copies those to `RadPad\RadPad\<platform>\<configuration>\package\RadPad` and makes all three from there. They leave out debug symbols and other build by-products, the WebView2 files (RadPad doesn't use WebView2), and the parts of the Windows App SDK runtime for features RadPad doesn't use: Windows AI, widgets, push notifications, deploying the runtime and restarting the app. These are listed in `PackageExclude` in `RadPad.vcxproj`; if RadPad starts using one of those features, take its files off the list (and out of `[InstallDelete]` in `installer\RadPad.iss`, which removes them when upgrading an earlier install).
+Every **Release** build also creates `dist\RadPad-<platform>.zip` (e.g. `dist\RadPad-x64.zip`). It contains a `RadPad` folder with everything needed to run the app, including the Visual C++ runtime DLLs it uses, so it runs on any Windows 10 or 11 PC without installing anything else. Unzip it anywhere and run `RadPad.exe`. The zip, and the installer and MSIX below, have only the files needed to run. The build copies those to `RadPad\RadPad\<platform>\<configuration>\package\RadPad` and makes all three from there. They leave out debug symbols and other build by-products, the WebView2 files (RadPad doesn't use WebView2), and the parts of the Windows App SDK runtime for features RadPad doesn't use: push notifications and restarting the app. These are listed in `PackageExclude` in `RadPad.vcxproj`; if RadPad starts using one of those features, take its files off the list (and out of `[InstallDelete]` in `installer\RadPad.iss`, which removes them when upgrading an earlier install). The Windows App SDK comes as separate NuGet packages, and RadPad references only the ones it needs (see `packages.config`), so the SDK's Windows AI, widgets and other parts aren't built at all.
 
 A **ReleaseShared** build creates `dist\RadPad-<platform>-framework.zip` and `dist\RadPad-<platform>-framework-setup.exe` instead, which need the Windows App Runtime (see above). It makes no MSIX: that holds the self-contained app.
 
@@ -45,7 +45,7 @@ If [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed, a Release bui
 - optionally adds **Edit with RadPad** to every file's right-click menu;
 - installs over an earlier version, closing RadPad first, and has an uninstaller (settings in `%LOCALAPPDATA%\RadPad` are kept).
 
-A ReleaseShared build makes `dist\RadPad-<platform>-framework-setup.exe` the same way, for the version that uses the shared Windows App Runtime. It installs to the same place as the self-contained installer, so either one replaces the other: installing one variant over the other uninstalls the other first, so none of its files are left behind. If the PC doesn't have the Windows App Runtime that RadPad was built with, the installer's options include downloading and installing it (about 70 MB), ticked. With that option, clicking Install downloads Microsoft's runtime installer for that release and runs it quietly before installing RadPad. Silent installs do this too, unless `/TASKS` leaves out `runtime`. If the download or install fails, the installer asks whether to install RadPad anyway; silent installs go ahead. Without the runtime, RadPad offers the download when it starts. The build reads the runtime release and the minimum version from the Windows App SDK NuGet package named by `WindowsAppSdkPackage` in `RadPad.vcxproj`, so update that property when you update the package. Inno Setup 6.1 or later is needed.
+A ReleaseShared build makes `dist\RadPad-<platform>-framework-setup.exe` the same way, for the version that uses the shared Windows App Runtime. It installs to the same place as the self-contained installer, so either one replaces the other: installing one variant over the other uninstalls the other first, so none of its files are left behind. If the PC doesn't have the Windows App Runtime that RadPad was built with, the installer's options include downloading and installing it (about 120 MB), ticked. With that option, clicking Install downloads Microsoft's runtime installer for that release and runs it quietly before installing RadPad. Silent installs do this too, unless `/TASKS` leaves out `runtime`. If the download or install fails, the installer asks whether to install RadPad anyway; silent installs go ahead. Without the runtime, RadPad offers the download when it starts. The build reads the runtime release, its package name and the minimum version from the Windows App SDK's Runtime NuGet package, named by `WindowsAppSdkRuntimePackage` in `RadPad.vcxproj`, so update that property when you update the SDK. Inno Setup 6.1 or later is needed.
 
 Build options:
 
