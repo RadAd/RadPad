@@ -376,17 +376,29 @@
     - build by-products: debug symbols, linker leftovers, RadPad's own metadata, and the icon (it's in the exe);
     - WebView2, which the Windows App SDK's WinUI package brings in but RadPad doesn't use, and the map control's
       page, which needs it;
-    - parts of the self-contained Windows App SDK runtime for features RadPad doesn't use: push notifications,
-      and restarting the app. If a future change uses one of these features, take its files off this list.
+    - parts of the self-contained Windows App SDK runtime for features RadPad doesn't use: WinUI's date and time
+      pickers (Microsoft.UI.Xaml.Phone, and its translations), and the metadata of the SDK's APIs for push and app
+      notifications, background tasks, app lifecycle, camera capture, file pickers, power, OAuth, access control,
+      deploying the runtime, storage and system; push notifications' proxy, and restarting the app. If a future
+      change uses one of these features, take its files off this list;
+    - the bootstrapper, which finds the shared runtime, in the self-contained build: that uses its own copy, and
+      RadPad.exe only imports the bootstrapper in the framework build.
     The SDK's AI, widgets and other packages aren't referenced (see packages.config), so their files aren't built.
   -->
   <PropertyGroup>
     <PackageExclude>
       $(OutDir)**\*.pdb;$(OutDir)**\*.lib;$(OutDir)**\*.exp;$(OutDir)**\*.ilk;$(OutDir)$(TargetName).winmd;$(OutDir)*.ico;
       $(OutDir)Microsoft.Web.WebView2.Core.*;$(OutDir)Microsoft.UI.Xaml\Assets\map.html;
+      $(OutDir)Microsoft.UI.Xaml.Phone.dll;$(OutDir)**\Microsoft.UI.Xaml.Phone.dll.mui;
       $(OutDir)Microsoft.Windows.PushNotifications.winmd;$(OutDir)PushNotificationsLongRunningTask.ProxyStub.dll;
+      $(OutDir)Microsoft.Windows.AppNotifications.winmd;$(OutDir)Microsoft.Windows.AppNotifications.Builder.winmd;$(OutDir)Microsoft.Windows.BadgeNotifications.winmd;
+      $(OutDir)Microsoft.Windows.ApplicationModel.Background.winmd;$(OutDir)Microsoft.Windows.ApplicationModel.Background.UniversalBGTask.winmd;
+      $(OutDir)Microsoft.Windows.AppLifecycle.winmd;$(OutDir)Microsoft.Windows.Media.Capture.winmd;$(OutDir)Microsoft.Windows.Storage.Pickers.winmd;
+      $(OutDir)Microsoft.Windows.System.Power.winmd;$(OutDir)Microsoft.Security.Authentication.OAuth.winmd;$(OutDir)Microsoft.Windows.Security.AccessControl.winmd;
+      $(OutDir)Microsoft.Windows.Management.Deployment.winmd;$(OutDir)Microsoft.Windows.Storage.winmd;$(OutDir)Microsoft.Windows.System.winmd;
       $(OutDir)RestartAgent.exe
     </PackageExclude>
+    <PackageExclude Condition="'$(WindowsAppSDKSelfContained)' == 'true'">$(PackageExclude);$(OutDir)Microsoft.WindowsAppRuntime.Bootstrap.dll</PackageExclude>
   </PropertyGroup>
   <!-- Copies the files needed to run RadPad to PackageStagingDir, for the zip, the installer and the MSIX. -->
   <Target Name="StagePackageFiles" AfterTargets="Build" Condition="'$(CreateZipPackage)' == 'true' or '$(CreateInstaller)' == 'true' or '$(CreateMsix)' == 'true'">

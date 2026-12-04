@@ -114,6 +114,34 @@ Type: files; Name: "{app}\WindowsAppSdk.AppxDeploymentExtensions*"
 Type: files; Name: "{app}\WindowsAppRuntime.DeploymentExtensions.OneCore.dll"
 Type: files; Name: "{app}\WindowsAppRuntime.png"
 Type: files; Name: "{app}\RestartAgent.exe"
+; The date and time pickers (their translations, in the language folders, are deleted in [Code]), and the metadata
+; of SDK features RadPad doesn't use.
+Type: files; Name: "{app}\Microsoft.UI.Xaml.Phone.dll"
+Type: files; Name: "{app}\Microsoft.Windows.AppNotifications.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.AppNotifications.Builder.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.BadgeNotifications.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.ApplicationModel.Background.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.ApplicationModel.Background.UniversalBGTask.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.AppLifecycle.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.Media.Capture.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.Storage.Pickers.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.System.Power.winmd"
+Type: files; Name: "{app}\Microsoft.Security.Authentication.OAuth.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.Security.AccessControl.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.Management.Deployment.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.Storage.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.System.winmd"
+#ifndef Framework
+; Only the framework version uses the bootstrapper.
+Type: files; Name: "{app}\Microsoft.WindowsAppRuntime.Bootstrap.dll"
+#endif
+; Windows App SDK 1.7 files that 2.7 doesn't have.
+Type: files; Name: "{app}\DWriteCore.dll"
+Type: files; Name: "{app}\Microsoft.Graphics.Imaging*"
+Type: files; Name: "{app}\Microsoft.Graphics.Internal.Imaging.winmd"
+Type: files; Name: "{app}\Microsoft.Windows.PrivateCommon.winmd"
+Type: files; Name: "{app}\Microsoft.WindowsAppRuntime.Insights.Resource.dll"
+Type: files; Name: "{app}\SessionHandleIPCProxyStub.dll"
 
 [Icons]
 Name: "{autoprograms}\RadPad"; Filename: "{app}\RadPad.exe"
@@ -322,8 +350,33 @@ end;
 
 // Just before files are installed: by then Setup has closed a running RadPad (CloseApplications), so the
 // uninstaller isn't left with files in use, which it would otherwise delete at the next restart.
+// Earlier versions installed the date and time pickers' translations, one in each language folder
+// ({app}\en-us\Microsoft.UI.Xaml.Phone.dll.mui and so on): [InstallDelete] can't name files in every folder.
+procedure DeleteUnusedTranslations();
+var
+  Folder: TFindRec;
+  Mui: String;
+begin
+  if FindFirst(ExpandConstant('{app}\*'), Folder) then
+  try
+    repeat
+      if (Folder.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (Folder.Name <> '.') and (Folder.Name <> '..') then
+      begin
+        Mui := ExpandConstant('{app}\') + Folder.Name + '\Microsoft.UI.Xaml.Phone.dll.mui';
+        if FileExists(Mui) then
+          DeleteFile(Mui);
+      end;
+    until not FindNext(Folder);
+  finally
+    FindClose(Folder);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
+  begin
     UninstallOtherVariant();
+    DeleteUnusedTranslations();
+  end;
 end;
