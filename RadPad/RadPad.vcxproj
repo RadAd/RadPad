@@ -19,9 +19,16 @@
     <WindowsTargetPlatformMinVersion>10.0.17763.0</WindowsTargetPlatformMinVersion>
     <UseWinUI>true</UseWinUI>
     <EnableMsixTooling>true</EnableMsixTooling>
-    <!-- Unpackaged, self-contained: runs with F5 and needs no MSIX tooling or runtime installer. -->
+    <!-- Unpackaged: runs with F5 and needs no MSIX tooling. -->
     <WindowsPackageType>None</WindowsPackageType>
-    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!--
+      Debug / Release: self-contained - the Windows App SDK runtime DLLs are copied next to the exe.
+      ReleaseShared:   framework-dependent - uses the shared Windows App Runtime (1.7 or a later 1.x) installed
+                       on the PC, so the output is much smaller. If it's missing, a prompt offers the download.
+    -->
+    <WindowsAppSDKSelfContained Condition="'$(WindowsAppSDKSelfContained)'=='' and '$(Configuration)'=='ReleaseShared'">false</WindowsAppSDKSelfContained>
+    <WindowsAppSDKSelfContained Condition="'$(WindowsAppSDKSelfContained)'==''">true</WindowsAppSDKSelfContained>
+    <WindowsAppSDKBootstrapAutoInitializeOptions_OnNoMatch_ShowUI>true</WindowsAppSDKBootstrapAutoInitializeOptions_OnNoMatch_ShowUI>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <ItemGroup Label="ProjectConfigurations">
@@ -49,6 +56,18 @@
       <Configuration>Release</Configuration>
       <Platform>ARM64</Platform>
     </ProjectConfiguration>
+    <ProjectConfiguration Include="ReleaseShared|Win32">
+      <Configuration>ReleaseShared</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="ReleaseShared|x64">
+      <Configuration>ReleaseShared</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="ReleaseShared|ARM64">
+      <Configuration>ReleaseShared</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
@@ -60,7 +79,7 @@
     <UseDebugLibraries>true</UseDebugLibraries>
     <LinkIncremental>true</LinkIncremental>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+  <PropertyGroup Condition="'$(Configuration)'!='Debug'" Label="Configuration">
     <UseDebugLibraries>false</UseDebugLibraries>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <LinkIncremental>false</LinkIncremental>
@@ -96,7 +115,7 @@
       <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ResourceCompile>
   </ItemDefinitionGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+  <ItemDefinitionGroup Condition="'$(Configuration)'!='Debug'">
     <ClCompile>
       <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
@@ -302,11 +321,11 @@
     MSB8027 and LNK4042 and makes the file recompile on every build. Keep only the first copy.
   -->
   <!--
-    Release builds copy the Visual C++ runtime that RadPad.exe uses into the output folder, so the app runs
-    without the Visual C++ Redistributable being installed. (The Windows App SDK files only use the
-    Universal C Runtime, which is part of Windows.) Microsoft allows this "app-local" copy.
+    Release and ReleaseShared builds copy the Visual C++ runtime that RadPad.exe uses into the output folder,
+    so the app runs without the Visual C++ Redistributable being installed. (The Windows App SDK files only
+    use the Universal C Runtime, which is part of Windows.) Microsoft allows this "app-local" copy.
   -->
-  <Target Name="CopyVCRuntime" AfterTargets="Build" BeforeTargets="CreateZipPackage" Condition="'$(Configuration)' == 'Release'">
+  <Target Name="CopyVCRuntime" AfterTargets="Build" BeforeTargets="CreateZipPackage" Condition="'$(Configuration)' != 'Debug'">
     <ItemGroup>
       <_VCRuntimeFolder Include="$([System.IO.Directory]::GetDirectories('$(VCToolsRedistInstallDir)$(PlatformTarget)', 'Microsoft.VC*.CRT'))" />
       <_VCRuntimeDll Include="%(_VCRuntimeFolder.Identity)\msvcp140.dll;%(_VCRuntimeFolder.Identity)\vcruntime140.dll;%(_VCRuntimeFolder.Identity)\vcruntime140_1.dll" />
@@ -319,12 +338,14 @@
   <!--
     After a Release build, zip the app for distribution as dist\RadPad-<platform>.zip, containing a
     RadPad folder with everything needed to run it. Files only used during development are left out.
+    A ReleaseShared build makes dist\RadPad-<platform>-framework.zip, which needs the Windows App Runtime.
     Set CreateZipPackage=false to skip this step.
   -->
   <PropertyGroup>
-    <CreateZipPackage Condition="'$(CreateZipPackage)' == '' and '$(Configuration)' == 'Release'">true</CreateZipPackage>
+    <CreateZipPackage Condition="'$(CreateZipPackage)' == '' and '$(Configuration)' != 'Debug'">true</CreateZipPackage>
     <ZipPackageDir>$(MSBuildProjectDirectory)\..\dist\</ZipPackageDir>
     <ZipPackagePath>$(ZipPackageDir)$(ProjectName)-$(Platform).zip</ZipPackagePath>
+    <ZipPackagePath Condition="'$(WindowsAppSDKSelfContained)' != 'true'">$(ZipPackageDir)$(ProjectName)-$(Platform)-framework.zip</ZipPackagePath>
     <ZipStagingDir>$(MSBuildProjectDirectory)\$(IntDir)zip\</ZipStagingDir>
   </PropertyGroup>
   <Target Name="CreateZipPackage" AfterTargets="Build" Condition="'$(CreateZipPackage)' == 'true'">
@@ -342,7 +363,7 @@
     After a Release build, also build an installer, dist\RadPad-<platform>-setup.exe, with Inno Setup
     (installer\RadPad.iss), if it's installed. Set InnoSetupCompiler to ISCC.exe's path if it's somewhere
     else, or CreateInstaller=false to skip this step. The installer's version is read from Version.h,
-    the same as the exe's.
+    the same as the exe's. ReleaseShared builds don't make one: the installer is for the self-contained app.
   -->
   <PropertyGroup>
     <CreateInstaller Condition="'$(CreateInstaller)' == '' and '$(Configuration)' == 'Release'">true</CreateInstaller>
@@ -362,7 +383,8 @@
     After a Release build, also package the app for the Microsoft Store as dist\RadPad-<platform>.msix, with
     tools\MakeMsix.ps1 and installer\msix\AppxManifest.xml. The identity values are on the app's Product
     identity page in Partner Center; until they're set here (or passed with /p:), no MSIX is built.
-    Set CreateMsix=false to skip this step.
+    Set CreateMsix=false to skip this step. ReleaseShared builds don't make one: the package holds the
+    self-contained app.
   -->
   <PropertyGroup>
     <CreateMsix Condition="'$(CreateMsix)' == '' and '$(Configuration)' == 'Release'">true</CreateMsix>

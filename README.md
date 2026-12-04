@@ -11,12 +11,31 @@ A tabbed Notepad clone built with WinUI 3 (Windows App SDK 1.7) and C++/WinRT.
 
 ## Build and run
 Open `RadPad.sln`, choose a platform (x64 / x86 / ARM64), and press F5. NuGet packages restore automatically.
-The app is **unpackaged and self-contained**: the Windows App SDK runtime ships next to `RadPad.exe`, so no MSIX install is needed.
+The app is **unpackaged**: it runs straight from the build folder, with no MSIX install. Debug and Release builds are also **self-contained**: the Windows App SDK runtime ships next to `RadPad.exe`.
+
+### Self-contained vs. shared runtime
+
+There are two kinds of build. They come from separate configurations because the setting changes the startup code compiled into the exe.
+
+| Configuration | Windows App SDK runtime | Needs on the target PC |
+| --- | --- | --- |
+| `Debug`, `Release` | **Self-contained**: the runtime DLLs are copied next to `RadPad.exe` | Nothing |
+| `ReleaseShared` | **Framework-dependent**: uses the shared Windows App Runtime installed on the PC, so the output is much smaller | Windows App Runtime **1.7 or a later 1.x** |
+
+The `ReleaseShared` build finds the installed runtime at startup. If no suitable version is installed, it shows a prompt offering to download it. The runtime is shared by all apps that use it and is updated independently of RadPad. Users can install it with Microsoft's Windows App Runtime installer (from the Windows App SDK downloads page), and many PCs already have it.
+
+Pick **ReleaseShared** in Visual Studio's configuration drop-down, or from a command line:
+
+```
+msbuild RadPad.sln -p:Configuration=ReleaseShared -p:Platform=x64
+```
 
 ## Packaging
 Every **Release** build also creates `dist\RadPad-<platform>.zip` (e.g. `dist\RadPad-x64.zip`). It contains a `RadPad` folder with everything needed to run the app, including the Visual C++ runtime DLLs it uses, so it runs on any Windows 10 or 11 PC without installing anything else. Debug symbols and other build by-products are left out. Unzip it anywhere and run `RadPad.exe`.
 
-GitHub builds Release x64 and ARM64 on every push and pull request (`.github/workflows/build.yml`). Each run's page has the contents of `dist` (zip, installer and MSIX) for each platform as artifacts. To publish a release, set the version in `RadPad/Version.h`, commit, then tag and push the tag (`git tag v1.2.3`, `git push origin v1.2.3`): the build then creates a GitHub release with notes from the changes since the last tag and the zips and installers attached. It fails if the tag doesn't match `Version.h`.
+A **ReleaseShared** build creates `dist\RadPad-<platform>-framework.zip` instead, which needs the Windows App Runtime (see above). It makes no installer or MSIX: those hold the self-contained app.
+
+GitHub builds Release and ReleaseShared, x64 and ARM64, on every push and pull request (`.github/workflows/build.yml`). Each run's page has the contents of `dist` (zip, plus installer and MSIX for Release) for each build as artifacts. To publish a release, set the version in `RadPad/Version.h`, commit, then tag and push the tag (`git tag v1.2.3`, `git push origin v1.2.3`): the build then creates a GitHub release with notes from the changes since the last tag and the zips and installers attached. It fails if the tag doesn't match `Version.h`.
 
 If [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed, a Release build also creates an installer, `dist\RadPad-<platform>-setup.exe`, from `installer\RadPad.iss`. It:
 
@@ -70,7 +89,7 @@ If RadPad hits an unexpected error, it adds a report to `crash.log` in the same 
 - the exe path, RadPad version, build type and compile time, whether it's running from the MSIX package, and the command line;
 - the Windows version;
 - the Windows App SDK version RadPad was built with and the runtime version it's using;
-- where `Microsoft.UI.Xaml.dll` was loaded from.
+- where `Microsoft.UI.Xaml.dll` was loaded from: the app folder for self-contained builds, the shared runtime for `ReleaseShared`.
 
 This is the first thing to look at when RadPad fails on another PC. Run `RadPad.exe --test-crash` to check that logging works there: it fails on purpose at startup.
 

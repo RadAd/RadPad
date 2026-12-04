@@ -1,6 +1,7 @@
-# Builds Release x64 and ARM64 on every push and pull request, and keeps what the build puts in dist
-# (the zip, the installer and the MSIX for the Store) as artifacts of the run. Pushing a version tag
-# (v1.2.3, matching RadPad/Version.h) also publishes a GitHub release with the zips and installers.
+# Builds Release and ReleaseShared, x64 and ARM64, on every push and pull request, and keeps what the build
+# puts in dist (the zip, and for Release the installer and the MSIX for the Store) as artifacts of the run.
+# Pushing a version tag (v1.2.3, matching RadPad/Version.h) also publishes a GitHub release with the zips
+# and installers.
 name: Build
 
 on:
@@ -18,6 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         platform: [x64, ARM64]
+        # Release is self-contained; ReleaseShared needs the Windows App Runtime installed (-framework zip).
+        configuration: [Release, ReleaseShared]
     steps:
       - uses: actions/checkout@v4
 
@@ -28,6 +31,7 @@ jobs:
 
       # The build makes an installer only if Inno Setup is installed.
       - name: Install Inno Setup
+        if: matrix.configuration == 'Release'
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
             choco install innosetup --no-progress -y
@@ -36,7 +40,7 @@ jobs:
       # MSBuild's errors are repeated as annotations, so they show on the run's summary page.
       - name: Build
         run: |
-          msbuild RadPad.sln /p:Configuration=Release /p:Platform=${{ matrix.platform }} /m /v:minimal | Tee-Object -Variable log
+          msbuild RadPad.sln /p:Configuration=${{ matrix.configuration }} /p:Platform=${{ matrix.platform }} /m /v:minimal | Tee-Object -Variable log
           if ($LASTEXITCODE) {
             $log | Select-String -Pattern '\berror\b' | ForEach-Object { "::error::$($_.Line.Trim())" }
             exit 1
@@ -44,7 +48,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: RadPad-${{ matrix.platform }}
+          name: RadPad-${{ matrix.platform }}${{ matrix.configuration == 'ReleaseShared' && '-framework' || '' }}
           path: dist/*
           if-no-files-found: error
 
