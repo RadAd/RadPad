@@ -168,8 +168,15 @@ namespace winrt::RadPad::implementation
         int length = document.GetRange(0, INT_MAX).EndPosition();
         if (length > MaxLength)
         {
-            auto cut = document.GetRange(0, length - MaxLength * 3 / 4);
-            cut.Expand(Microsoft::UI::Text::TextRangeUnit::Paragraph); // to the end of a line
+            // To the end of a line, unless that line is a long one at the end (output that writes over its line with
+            // a bare \r builds up into one), which would take the newest output too; then from the middle of it.
+            int cutTo = length - MaxLength * 3 / 4;
+            auto cut = document.GetRange(0, cutTo);
+            cut.Expand(Microsoft::UI::Text::TextRangeUnit::Paragraph);
+            if (cut.EndPosition() > length - MaxLength / 2)
+            {
+                cut.SetRange(0, cutTo);
+            }
             cut.SetText(TextSetOptions::None, L"");
         }
         box.IsReadOnly(true);

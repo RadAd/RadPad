@@ -197,16 +197,24 @@ namespace winrt::RadPad::implementation
         {
             return;
         }
-        bool restoreArgument = argc == 3 && _wcsicmp(argv[1], instance::RestoreArgument) == 0;
+        // "/restore <id>" from Windows, for Sessions\<id>; "/restore <id> <process>" from another RadPad, which
+        // has claimed the folder for this window, as <id>.restoring-<process>.
+        bool restoreArgument = (argc == 3 || argc == 4) && _wcsicmp(argv[1], instance::RestoreArgument) == 0;
         bool tabArgument = argc > 1 && _wcsicmp(argv[1], instance::TabArgument) == 0;
         std::wstring requested = restoreArgument ? CanonicalSessionId(argv[2]) : L"";
+        std::wstring requestedFolder = requested;
+        if (restoreArgument && argc == 4)
+        {
+            auto processId = wcstoul(argv[3], nullptr, 10);
+            requestedFolder = processId != 0 ? requested + RestoringSuffix + std::to_wstring(processId) : L"";
+        }
         LocalFree(argv);
 
         if (restoreArgument)
         {
-            if (!requested.empty())
+            if (!requested.empty() && !requestedFolder.empty())
             {
-                m_restoreFolder = ClaimSession(root, requested, requested);
+                m_restoreFolder = ClaimSession(root, requestedFolder, requested);
             }
         }
         else if (!tabArgument)
@@ -220,13 +228,19 @@ namespace winrt::RadPad::implementation
                 }
                 else
                 {
-                    // Another window for each of the others, which claims it from Sessions\<id>.
-                    if (folderName != id && !MoveFileExW((root + L"\\" + folderName).c_str(), (root + L"\\" + id).c_str(), 0))
+                    // Another window for each of the others. It's claimed for that window first, so another RadPad
+                    // starting now can't start one for it too; the new window claims it from this process. Should
+                    // this process end before then, it's left as one no window has, for the next RadPad.
+                    auto claimed = ClaimSession(root, folderName, id);
+                    if (claimed.empty())
                     {
                         continue;
                     }
-                    std::wstring parameters = std::wstring(instance::RestoreArgument) + L" " + id;
-                    ShellExecuteW(nullptr, nullptr, exe.c_str(), parameters.c_str(), nullptr, SW_SHOWNORMAL);
+                    std::wstring parameters = std::format(L"{} {} {}", instance::RestoreArgument, id, GetCurrentProcessId());
+                    if (reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, nullptr, exe.c_str(), parameters.c_str(), nullptr, SW_SHOWNORMAL)) <= 32)
+                    {
+                        MoveFileExW(claimed.c_str(), (root + L"\\" + id).c_str(), 0);
+                    }
                 }
             }
         }

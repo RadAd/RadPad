@@ -309,25 +309,39 @@ namespace tools
         // cmd itself ("cmd", "cmd.exe", a path to it, or %ComSpec%), or a batch file, which runs through cmd: one
         // ending .bat or .cmd, or one without an extension that's found, in directory or on the PATH, first as a
         // .bat or .cmd file (by the order of PATHEXT, as cmd looks).
-        bool RunsThroughCmd(std::wstring command, std::wstring const& directory)
+        std::wstring Unquoted(std::wstring command)
         {
             if (command.size() >= 2 && command.front() == L'"' && command.back() == L'"')
             {
                 command = command.substr(1, command.size() - 2);
             }
-            auto lower = [](std::wstring text)
-            {
-                std::transform(text.begin(), text.end(), text.begin(), towlower);
-                return text;
-            };
-            auto name = lower(std::filesystem::path{ command }.filename().wstring());
+            return command;
+        }
+
+        std::wstring Lowercase(std::wstring text)
+        {
+            std::transform(text.begin(), text.end(), text.begin(), towlower);
+            return text;
+        }
+
+        // Whether the command is cmd itself: "cmd", "cmd.exe", a path to it, or %ComSpec%.
+        bool IsCmd(std::wstring const& command)
+        {
+            auto name = Lowercase(std::filesystem::path{ Unquoted(command) }.filename().wstring());
             wchar_t comSpec[MAX_PATH]{};
             DWORD comSpecLength = GetEnvironmentVariableW(L"ComSpec", comSpec, MAX_PATH);
-            if (name == L"cmd" || name == L"cmd.exe"
-                || (comSpecLength > 0 && comSpecLength < MAX_PATH && lower(std::filesystem::path{ comSpec }.filename().wstring()) == name))
+            return name == L"cmd" || name == L"cmd.exe"
+                || (comSpecLength > 0 && comSpecLength < MAX_PATH && Lowercase(std::filesystem::path{ comSpec }.filename().wstring()) == name);
+        }
+
+        bool RunsThroughCmd(std::wstring command, std::wstring const& directory)
+        {
+            if (IsCmd(command))
             {
                 return true;
             }
+            command = Unquoted(command);
+            auto lower = Lowercase;
             auto isBatch = [&](std::wstring const& extension)
             {
                 auto ext = lower(extension);
@@ -419,7 +433,6 @@ namespace tools
         std::wstring ExpandFilePlaceholders(std::wstring text, FileContext const& file, bool mark)
         {
             std::filesystem::path path{ file.Path };
-            // The selection last, so placeholders in the selected text aren't replaced.
             std::pair<std::wstring_view, std::wstring> values[] = {
                 { L"$(FilePath)", path.wstring() },
                 { L"$(FileDir)", path.parent_path().wstring() },
@@ -430,15 +443,27 @@ namespace tools
                 { L"$(SelectedTextUrl)", UrlEncode(file.SelectedText) },
                 { L"$(SelectedText)", file.SelectedText },
             };
-            for (auto const& [name, rawValue] : values)
+            // One pass from left to right, so a value put in (a file name or selected text with "$(Line)" in it,
+            // say) is never searched for placeholders itself.
+            std::wstring result;
+            size_t done = 0;
+            for (size_t at = text.find(L"$("); at != std::wstring::npos; at = text.find(L"$(", at))
             {
-                auto value = Marked(rawValue, mark);
-                for (size_t at = text.find(name); at != std::wstring::npos; at = text.find(name, at + value.size()))
+                auto found = std::find_if(std::begin(values), std::end(values), [&](auto const& value)
                 {
-                    text.replace(at, name.size(), value);
+                    return std::wstring_view{ text }.substr(at).starts_with(value.first);
+                });
+                if (found == std::end(values))
+                {
+                    at += 2;
+                    continue;
                 }
+                result.append(text, done, at - done);
+                result += Marked(found->second, mark);
+                at += found->first.size();
+                done = at;
             }
-            return text;
+            return result.append(text, done);
         }
 
         // The entries of a "tools" list: tools, and folders with their own "tools" list. label is the
@@ -593,6 +618,13 @@ namespace tools
         {
             SetEnvironmentVariableW(std::wstring{ PercentSignVariable }.c_str(), L"%");
             arguments = EscapeForCmd(arguments);
+            // ^ can't stop a ! from a value being expanded when delayed expansion is turned on (in the registry),
+            // so it's turned off for the command, unless the tool chooses with /v: itself. A batch file run by
+            // name doesn't expand ! in its arguments, so it needs nothing.
+            if (IsCmd(command) && Lowercase(tool.Arguments).find(L"/v:") == std::wstring::npos)
+            {
+                arguments = L"/v:off " + arguments;
+            }
         }
         else
         {

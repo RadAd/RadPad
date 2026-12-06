@@ -9,53 +9,39 @@ namespace winrt::RadPad::implementation
 {
     IAsyncOperation<ContentDialogResult> MainWindow::ShowDialogAsync(ContentDialog dialog)
     {
-        // Only one ContentDialog can be open per window.
-        if (m_dialogOpen)
+        // Only one ContentDialog can be open per window, so one asked for while another is open (a save prompt
+        // from the title bar's close button, say, or a message about a file forwarded from Explorer) waits for
+        // it to close, rather than being taken as cancelled.
+        auto strong = get_strong();
+        apartment_context ui;
+        while (m_dialogOpen)
         {
-            co_return ContentDialogResult::None;
+            co_await resume_after(std::chrono::milliseconds(100));
+            co_await ui;
+            if (m_closed)
+            {
+                co_return ContentDialogResult::None;
+            }
         }
 
-        auto strong = get_strong();
         m_dialogOpen = true;
-        dialog.XamlRoot(Content().XamlRoot());
-        dialog.Style(Application::Current().Resources().Lookup(box_value(L"DefaultContentDialogStyle")).as<Microsoft::UI::Xaml::Style>());
-        dialog.RequestedTheme(RootGrid().ActualTheme());
-
         auto result = ContentDialogResult::None;
         try
         {
+            dialog.XamlRoot(Content().XamlRoot());
+            dialog.Style(Application::Current().Resources().Lookup(box_value(L"DefaultContentDialogStyle")).as<Microsoft::UI::Xaml::Style>());
+            dialog.RequestedTheme(RootGrid().ActualTheme());
             result = co_await dialog.ShowAsync();
         }
         catch (hresult_error const&)
         {
         }
         m_dialogOpen = false;
-        if (!m_pendingMessages.empty())
-        {
-            // A message that came while this was open. Shown after whatever follows this dialog has had its chance
-            // to open one of its own; if it has, the message waits for that one too.
-            DispatcherQueue().TryEnqueue(Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [this, strong]
-            {
-                if (!m_closed && !m_dialogOpen && !m_pendingMessages.empty())
-                {
-                    auto [title, message] = m_pendingMessages.front();
-                    m_pendingMessages.erase(m_pendingMessages.begin());
-                    ShowMessageAsync(title, message);
-                }
-            });
-        }
         co_return result;
     }
 
     fire_and_forget MainWindow::ShowMessageAsync(hstring title, hstring message)
     {
-        // Only one dialog can be open at a time, so a message that comes while one is open (a file forwarded from
-        // Explorer that can't be opened, say) waits for it to close, rather than not being shown.
-        if (m_dialogOpen)
-        {
-            m_pendingMessages.emplace_back(title, message);
-            co_return;
-        }
         auto strong = get_strong();
         ContentDialog dialog;
         dialog.Title(box_value(title));

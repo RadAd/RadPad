@@ -304,9 +304,10 @@ namespace winrt::RadPad::implementation
 
     void MainWindow::ShowLoadedText(textfile::LoadedText const& loaded, std::wstring const& path, std::wstring const& url)
     {
-        // Into the current tab if it's an untouched blank document, as Notepad does, or a new one.
+        // Into the current tab if it's an untouched blank document, as Notepad does, or a new one. Not one that's
+        // on its way to another window (or being closed), which would take the file with it.
         auto doc = CurrentDocument();
-        if (!doc || !doc->Path.empty() || !doc->Url.empty() || doc->IsDirty || !EditorText(doc->Editor).empty())
+        if (!doc || !doc->Path.empty() || !doc->Url.empty() || doc->IsDirty || doc->IsClosing || doc->AskingToReload || !EditorText(doc->Editor).empty())
         {
             doc = CreateDocument();
         }
@@ -341,6 +342,12 @@ namespace winrt::RadPad::implementation
             Tabs().SelectedItem((*it)->Tab);
             co_return;
         }
+        // Opened again while it's still downloading: the first download will show it.
+        if (std::find(m_downloadingUrls.begin(), m_downloadingUrls.end(), url) != m_downloadingUrls.end())
+        {
+            co_return;
+        }
+        m_downloadingUrls.push_back(url);
 
         auto strong = get_strong();
         apartment_context ui;
@@ -393,6 +400,7 @@ namespace winrt::RadPad::implementation
             error = e.message();
         }
         co_await ui;
+        std::erase(m_downloadingUrls, url);
         StatusMessageText().Text(L"");
         if (m_closed)
         {

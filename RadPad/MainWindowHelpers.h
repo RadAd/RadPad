@@ -597,26 +597,57 @@ namespace mainwindow
 
         // The profile functions only write Unicode to a file that starts with a UTF-16 byte order mark;
         // otherwise characters outside the ANSI code page (in recent file paths, say) are lost. Create
-        // the file that way, and convert one written by an older version.
-        std::string bytes;
-        if (FILE* file = nullptr; _wfopen_s(&file, path.c_str(), L"rb") == 0 && file)
+        // the file that way, and convert one written by an older version. The file is shared with other windows
+        // (which may be writing it right now), so it's only converted when it could be read, and the converted
+        // file is written under another name and then moved over it, so it's never left part written.
+        auto writeUnicode = [](std::wstring const& target, std::wstring_view text, DWORD disposition)
         {
-            char buffer[4096];
-            for (size_t read; (read = fread(buffer, 1, sizeof(buffer), file)) > 0;)
+            winrt::file_handle file{ CreateFileW(target.c_str(), GENERIC_WRITE, 0, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr) };
+            if (!file)
             {
-                bytes.append(buffer, read);
+                return false;
             }
-            fclose(file);
+            std::wstring content = L"\xFEFF" + std::wstring{ text };
+            DWORD written = 0;
+            DWORD size = static_cast<DWORD>(content.size() * sizeof(wchar_t));
+            return WriteFile(file.get(), content.data(), size, &written, nullptr) && written == size;
+        };
+        winrt::file_handle file{ CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr) };
+        if (!file)
+        {
+            if (GetLastError() == ERROR_FILE_NOT_FOUND)
+            {
+                writeUnicode(path, {}, CREATE_NEW);
+            }
+            return path;
         }
+        LARGE_INTEGER size{};
+        if (!GetFileSizeEx(file.get(), &size) || size.QuadPart > 16 * 1024 * 1024)
+        {
+            return path;
+        }
+        std::string bytes(static_cast<size_t>(size.QuadPart), '\0');
+        DWORD read = 0;
+        if (!bytes.empty() && (!ReadFile(file.get(), bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr) || read != bytes.size()))
+        {
+            return path;
+        }
+        file.close();
         if (!bytes.starts_with("\xFF\xFE"))
         {
             std::wstring text(static_cast<size_t>(MultiByteToWideChar(CP_ACP, 0, bytes.data(), static_cast<int>(bytes.size()), nullptr, 0)), L'\0');
             MultiByteToWideChar(CP_ACP, 0, bytes.data(), static_cast<int>(bytes.size()), text.data(), static_cast<int>(text.size()));
-            if (FILE* file = nullptr; _wfopen_s(&file, path.c_str(), L"wb") == 0 && file)
+            auto temp = path + L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+            if (writeUnicode(temp, text, CREATE_ALWAYS))
             {
-                fwrite("\xFF\xFE", 1, 2, file);
-                fwrite(text.data(), sizeof(wchar_t), text.size(), file);
-                fclose(file);
+                if (!MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING))
+                {
+                    DeleteFileW(temp.c_str());
+                }
+            }
+            else
+            {
+                DeleteFileW(temp.c_str());
             }
         }
         return path;
