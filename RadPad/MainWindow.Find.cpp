@@ -188,6 +188,12 @@ namespace winrt::RadPad::implementation
         {
             return;
         }
+        if (doc->Editor.IsReadOnly())
+        {
+            // InsertText would change the text anyway, as it doesn't go through the editor's own typing.
+            StatusMessageText().Text(L"Can't replace: this tab is read-only");
+            return;
+        }
 
         // Replace the selection if it's a match (found by Find next), then find the next one.
         if (IsChecked(RegexCheck()))
@@ -233,8 +239,13 @@ namespace winrt::RadPad::implementation
     {
         auto doc = CurrentDocument();
         std::wstring needle{ FindBox().Text() };
-        if (!doc || needle.empty() || doc->Editor.IsReadOnly())
+        if (!doc || needle.empty())
         {
+            return;
+        }
+        if (doc->Editor.IsReadOnly())
+        {
+            StatusMessageText().Text(L"Can't replace: this tab is read-only");
             return;
         }
 

@@ -175,6 +175,8 @@ namespace winrt::RadPad::implementation
         bool DropRemovedJumpListFiles(IObjectArray* removed);
         void SyncWithJumpList();
         void OnRecentFilesChanged();
+        void LoadRecentFiles();
+        void SaveRecentFiles();
         bool SaveDocument(std::shared_ptr<Document> const& doc, bool saveAs);
         void SaveAll();
         Windows::Foundation::IAsyncOperation<bool> ConfirmCloseDocumentAsync(std::shared_ptr<Document> doc);
@@ -192,6 +194,7 @@ namespace winrt::RadPad::implementation
         bool WriteTabFile(std::wstring const& path, std::shared_ptr<Document> const& doc, RECT const& window);
         std::shared_ptr<Document> ReadTabFile(std::wstring const& path, std::optional<uint32_t> index, RECT* window);
         fire_and_forget MoveTabToNewProcessAsync(std::shared_ptr<Document> doc, std::wstring file);
+        fire_and_forget FinishDraggedTabAsync(std::shared_ptr<Document> doc, std::wstring file);
         void OpenStartupTab(std::wstring const& file);
         void OnCurrentDocumentChanged();
         void FocusEditor(std::shared_ptr<Document> const& doc);

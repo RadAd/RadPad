@@ -220,23 +220,108 @@ namespace tools
             return result + std::wstring{ text.substr(done) };
         }
 
+        // With mark, the values put in for placeholders are marked, between these two private-use characters, so
+        // that EscapeForCmd can tell them from the text the tool's author wrote.
+        constexpr wchar_t ValueStart = L'\uE000';
+        constexpr wchar_t ValueEnd = L'\uE001';
+
+        std::wstring Marked(std::wstring_view value, bool mark)
+        {
+            if (!mark)
+            {
+                return std::wstring{ value };
+            }
+            std::wstring result{ ValueStart };
+            for (wchar_t c : value)
+            {
+                if (c != ValueStart && c != ValueEnd)
+                {
+                    result += c;
+                }
+            }
+            return result + ValueEnd;
+        }
+
+        std::wstring Unmarked(std::wstring_view text)
+        {
+            std::wstring result;
+            for (wchar_t c : text)
+            {
+                if (c != ValueStart && c != ValueEnd)
+                {
+                    result += c;
+                }
+            }
+            return result;
+        }
+
+        // cmd.exe expands %PercentSign% (set in RadPad's environment, which tools get) to "%", and doesn't look at
+        // the result again, so a % from a value can't be taken as part of a %variable%.
+        constexpr std::wstring_view PercentSignVariable = L"RADPAD_PERCENT_SIGN";
+
+        // A command line with marked values, for cmd.exe /s /c "...", with the values escaped so that cmd takes them
+        // as plain text: selected text, typed text or a file name with & | < > in it can't run other commands, or
+        // redirect anything. The author's text is left as it is. Where a value is (inside a "quoted" part of the
+        // author's text or not) decides how: outside, ^ goes before each character cmd treats specially; inside,
+        // only " is special, so the quotes are closed around a ^" and opened again. % is written as a variable
+        // that cmd expands to %, either way. cmd ends the command at a line break, so line breaks become spaces.
+        std::wstring EscapeForCmd(std::wstring_view text)
+        {
+            std::wstring result;
+            bool quoted = false;
+            bool inValue = false;
+            for (wchar_t c : text)
+            {
+                if (c == ValueStart || c == ValueEnd)
+                {
+                    inValue = c == ValueStart;
+                }
+                else if (!inValue)
+                {
+                    quoted ^= c == L'"';
+                    result += c;
+                }
+                else if (c == L'%')
+                {
+                    result += std::format(L"%{}%", PercentSignVariable);
+                }
+                else if (c == L'\r' || c == L'\n')
+                {
+                    result += L' ';
+                }
+                else if (quoted)
+                {
+                    result += c == L'"' ? std::wstring_view{ L"\"^\"\"" } : std::wstring_view{ &c, 1 };
+                }
+                else
+                {
+                    if (std::wstring_view{ L"&|<>()^\"" }.find(c) != std::wstring_view::npos)
+                    {
+                        result += L'^';
+                    }
+                    result += c;
+                }
+            }
+            return result;
+        }
+
         // Replaces $(Name) placeholders with details of the file, and $(Prompt) placeholders with the text typed for them.
-        // Typed text is used as it is: placeholders in it aren't replaced.
-        std::wstring ExpandFilePlaceholders(std::wstring text, FileContext const& file);
-        std::wstring Expand(std::wstring const& text, FileContext const& file)
+        // Typed text is used as it is: placeholders in it aren't replaced. With mark, the values are marked (see Marked).
+        std::wstring ExpandFilePlaceholders(std::wstring text, FileContext const& file, bool mark = false);
+        std::wstring Expand(std::wstring const& text, FileContext const& file, bool mark = false)
         {
             std::wstring result;
             size_t done = 0;
             FindPrompts(text, [&](size_t start, size_t length, Prompt const& prompt)
             {
-                result += ExpandFilePlaceholders(text.substr(done, start - done), file);
+                result += ExpandFilePlaceholders(text.substr(done, start - done), file, mark);
                 if (auto input = file.Inputs.find(prompt.Label); input != file.Inputs.end())
                 {
-                    result += input->second;
+                    result += Marked(input->second, mark);
                 }
                 done = start + length;
             });
-            return result + ExpandFilePlaceholders(text.substr(done), file);
+            return result + ExpandFilePlaceholders(text.substr(done), file, mark);
         }
 
         // Text for a URL's query: UTF-8, with everything but letters, digits and -_.~ written as %XX.
@@ -271,7 +356,7 @@ namespace tools
             return false;
         }
 
-        std::wstring ExpandFilePlaceholders(std::wstring text, FileContext const& file)
+        std::wstring ExpandFilePlaceholders(std::wstring text, FileContext const& file, bool mark)
         {
             std::filesystem::path path{ file.Path };
             // The selection last, so placeholders in the selected text aren't replaced.
@@ -285,8 +370,9 @@ namespace tools
                 { L"$(SelectedTextUrl)", UrlEncode(file.SelectedText) },
                 { L"$(SelectedText)", file.SelectedText },
             };
-            for (auto const& [name, value] : values)
+            for (auto const& [name, rawValue] : values)
             {
+                auto value = Marked(rawValue, mark);
                 for (size_t at = text.find(name); at != std::wstring::npos; at = text.find(name, at + value.size()))
                 {
                     text.replace(at, name.size(), value);
@@ -683,18 +769,23 @@ namespace tools
                                                std::wstring& commandLine, std::wstring& directory, std::wstring& error)
     {
         // Through cmd.exe, so batch files, cmd's own commands and anything on the PATH all work.
-        auto command = Expand(tool.Command, file);
-        auto arguments = Expand(tool.Arguments, file);
+        // The values of placeholders are escaped for cmd (see EscapeForCmd), so they're passed on as text.
+        auto command = Expand(tool.Command, file, true);
+        auto arguments = Expand(tool.Arguments, file, true);
         directory = tool.WorkingDirectory.empty() ? std::filesystem::path{ file.Path }.parent_path().wstring() : Expand(tool.WorkingDirectory, file);
-        bool needsQuotes = command.find_first_of(L" \t&()^") != std::wstring::npos && command.front() != L'"';
-        commandLine = (needsQuotes ? L"\"" + command + L"\"" : command) + (arguments.empty() ? L"" : L" " + arguments);
+        auto plainCommand = Unmarked(command);
+        bool needsQuotes = !plainCommand.empty() && plainCommand.find_first_of(L" \t&()^") != std::wstring::npos && plainCommand.front() != L'"';
+        auto markedLine = (needsQuotes ? L"\"" + command + L"\"" : command) + (arguments.empty() ? L"" : L" " + arguments);
+        commandLine = Unmarked(markedLine);
         std::wstring shell(MAX_PATH, L'\0');
         shell.resize(GetEnvironmentVariableW(L"ComSpec", shell.data(), MAX_PATH));
         if (shell.empty())
         {
             shell = L"cmd.exe";
         }
-        std::wstring fullCommand = L"\"" + shell + L"\" /d /s /c \"" + commandLine + L"\"";
+        SetEnvironmentVariableW(std::wstring{ PercentSignVariable }.c_str(), L"%");
+        // /v:off so ! is plain text even where delayed expansion is turned on for every cmd.
+        std::wstring fullCommand = L"\"" + shell + L"\" /d /v:off /s /c \"" + EscapeForCmd(markedLine) + L"\"";
 
         // Pipes for its output and errors, and the null device as its input so it can't wait for typing.
         SECURITY_ATTRIBUTES inherit{ sizeof(inherit), nullptr, TRUE };

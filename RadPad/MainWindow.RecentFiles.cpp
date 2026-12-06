@@ -8,6 +8,7 @@ namespace winrt::RadPad::implementation
     {
         constexpr size_t MaxRecentFiles = 10;
 
+        LoadRecentFiles(); // with any files other windows have added
         std::erase_if(m_recentFiles, [&](auto const& existing) { return PathsEqual(existing, path); });
         m_recentFiles.insert(m_recentFiles.begin(), path);
         if (m_recentFiles.size() > MaxRecentFiles)
@@ -21,7 +22,7 @@ namespace winrt::RadPad::implementation
     {
         UpdateJumpList(); // first, as it drops files the user removed from the jump list
         BuildRecentFilesMenu();
-        SaveSettings();
+        SaveRecentFiles();
     }
 
     void MainWindow::UpdateJumpList()
@@ -105,7 +106,10 @@ namespace winrt::RadPad::implementation
     void MainWindow::SyncWithJumpList()
     {
         // Windows doesn't say when the user removes an item from the jump list, so this is called when the
-        // window is activated and before the Recent files menu opens.
+        // window is activated and before the Recent files menu opens. It also picks up the files other RadPad
+        // windows have added or removed since.
+        auto before = m_recentFiles;
+        LoadRecentFiles();
         try
         {
             auto list = create_instance<ICustomDestinationList>(CLSID_DestinationList);
@@ -117,10 +121,15 @@ namespace winrt::RadPad::implementation
             if (changed)
             {
                 OnRecentFilesChanged();
+                return;
             }
         }
         catch (hresult_error const&)
         {
+        }
+        if (m_recentFiles != before)
+        {
+            BuildRecentFilesMenu();
         }
     }
 
@@ -128,6 +137,7 @@ namespace winrt::RadPad::implementation
     {
         if (!instance::IsUrl(path) && GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES)
         {
+            LoadRecentFiles();
             std::erase_if(m_recentFiles, [&](auto const& existing) { return PathsEqual(existing, path); });
             OnRecentFilesChanged();
             ShowMessageAsync(hstring{ AppName }, hstring{ std::format(L"\"{}\" can't be found, so it has been removed from Recent files.", path) });

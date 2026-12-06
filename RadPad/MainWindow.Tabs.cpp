@@ -271,6 +271,89 @@ namespace winrt::RadPad::implementation
         {
             return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
         }
+
+        // Handing a tab from one window to another, which may be in another process, goes by the names of its
+        // tab file, as renaming or deleting a file is all or nothing, so the two windows can't both decide they
+        // have the tab:
+        //   name             the tab's on offer.
+        //   name.claimed     the window taking it has claimed it and is opening it (ClaimTabFile).
+        //   name.failed      that window couldn't open it, so it stays in the window it came from.
+        //   (none)           that window has opened it, so the window it came from closes its copy.
+        // The window it came from takes the offer back by deleting the file, which fails if it was just claimed.
+        std::wstring ClaimedTabFile(std::wstring const& file) { return file + L".claimed"; }
+        std::wstring FailedTabFile(std::wstring const& file) { return file + L".failed"; }
+
+        // For the window taking a tab: the claimed file to read it from, or nothing if the window it came from
+        // has taken it back.
+        std::wstring ClaimTabFile(std::wstring const& file)
+        {
+            auto claimed = ClaimedTabFile(file);
+            return MoveFileExW(file.c_str(), claimed.c_str(), 0) ? claimed : std::wstring{};
+        }
+
+        void FinishClaimedTabFile(std::wstring const& file, bool opened)
+        {
+            auto claimed = ClaimedTabFile(file);
+            if (opened || !MoveFileExW(claimed.c_str(), FailedTabFile(file).c_str(), MOVEFILE_REPLACE_EXISTING))
+            {
+                DeleteFileW(claimed.c_str());
+            }
+        }
+
+        // For the window a tab came from: waits until the window taking it has opened it (true) or won't
+        // (false). An offer not claimed within unclaimedTimeout, or by the time process (if given) has ended, is
+        // taken back. A claim lasts until the window taking it says how it went, or its process ends.
+        Windows::Foundation::IAsyncOperation<bool> WaitForTabTakenAsync(std::wstring file, HANDLE process, std::chrono::milliseconds unclaimedTimeout)
+        {
+            co_await resume_background();
+            auto claimed = ClaimedTabFile(file);
+            auto failed = FailedTabFile(file);
+            auto start = std::chrono::steady_clock::now();
+            std::optional<std::chrono::steady_clock::time_point> claimedAt;
+            for (;;)
+            {
+                // Whether the process had ended before the files were looked at, so it can't have changed them since.
+                bool ended = process && WaitForSingleObject(process, 0) == WAIT_OBJECT_0;
+                auto now = std::chrono::steady_clock::now();
+                if (FileExists(failed))
+                {
+                    DeleteFileW(failed.c_str());
+                    co_return false;
+                }
+                if (FileExists(file))
+                {
+                    if (ended || now - start >= unclaimedTimeout)
+                    {
+                        if (DeleteFileW(file.c_str()))
+                        {
+                            co_return false; // taken back: it can't be claimed now
+                        }
+                        continue; // claimed just now
+                    }
+                }
+                else if (FileExists(claimed))
+                {
+                    claimedAt = claimedAt.value_or(now);
+                    // Without a process to watch, a claim not settled within a minute is taken to have failed.
+                    if (ended || (!process && now - *claimedAt >= std::chrono::minutes(1)))
+                    {
+                        DeleteFileW(claimed.c_str()); // the window taking it closed before opening it
+                        co_return false;
+                    }
+                }
+                else
+                {
+                    // No file of any name: opened, unless the claim has only just become a failure.
+                    if (FileExists(failed))
+                    {
+                        DeleteFileW(failed.c_str());
+                        co_return false;
+                    }
+                    co_return true;
+                }
+                co_await resume_after(std::chrono::milliseconds(100));
+            }
+        }
     }
 
     bool MainWindow::WriteTabFile(std::wstring const& path, std::shared_ptr<Document> const& doc, RECT const& window)
@@ -433,15 +516,20 @@ namespace winrt::RadPad::implementation
 
     void MainWindow::OpenStartupTab(std::wstring const& file)
     {
-        // Started by another RadPad window for a tab dragged out of it. Deleting the file tells that window
-        // the tab has been taken, so it can close its copy.
+        // Started by another RadPad window for a tab dragged out of it. Claiming the file, then deleting it once
+        // the tab is open, tells that window the tab has been taken, so it can close its copy (see ClaimTabFile).
         RECT window{};
-        if (!ReadTabFile(file, std::nullopt, &window))
+        auto claimed = ClaimTabFile(file);
+        bool opened = !claimed.empty() && ReadTabFile(claimed, std::nullopt, &window);
+        if (!claimed.empty())
+        {
+            FinishClaimedTabFile(file, opened);
+        }
+        if (!opened)
         {
             ShowMessageAsync(hstring{ AppName }, L"Couldn't open the tab dragged out of another RadPad window. It's still in that window.");
             return;
         }
-        DeleteFileW(file.c_str());
         if (window.right > window.left && window.bottom > window.top)
         {
             AppWindow().MoveAndResize({ window.left, window.top, window.right - window.left, window.bottom - window.top });
@@ -529,8 +617,8 @@ namespace winrt::RadPad::implementation
             }
         }
 
-        // The other window closes its tab when it sees the file has gone, so it's deleted only once the
-        // tab is open here.
+        // The other window closes its tab when the file has gone, so it's claimed, and deleted only once the
+        // tab is open here (see ClaimTabFile).
         auto deferral = e.GetDeferral();
         e.AcceptedOperation(DataPackageOperation::None);
         std::wstring file;
@@ -554,11 +642,16 @@ namespace winrt::RadPad::implementation
         catch (hresult_error const&)
         {
         }
-        if (!file.empty() && ReadTabFile(file, index, nullptr))
+        auto claimed = file.empty() ? std::wstring{} : ClaimTabFile(file);
+        if (!claimed.empty())
         {
-            DeleteFileW(file.c_str());
-            e.AcceptedOperation(DataPackageOperation::Move);
-            Activate();
+            bool opened = ReadTabFile(claimed, index, nullptr) != nullptr;
+            FinishClaimedTabFile(file, opened);
+            if (opened)
+            {
+                e.AcceptedOperation(DataPackageOperation::Move);
+                Activate();
+            }
         }
         deferral.Complete();
     }
@@ -605,21 +698,39 @@ namespace winrt::RadPad::implementation
             {
                 return; // a new process is taking it
             }
-            if (!FileExists(file) && doc)
-            {
-                RemoveDocument(doc); // another window took it
-            }
-            else
-            {
-                DeleteFileW(file.c_str()); // dropped back here, or nowhere that took it
-            }
+            FinishDraggedTabAsync(doc, file);
         });
+    }
+
+    fire_and_forget MainWindow::FinishDraggedTabAsync(std::shared_ptr<Document> doc, std::wstring file)
+    {
+        // Another window has taken the tab, or is opening it, or it was dropped back here or nowhere that took
+        // it, when the offer is taken back straight away. While another window is opening it, the tab stays
+        // here read-only.
+        auto strong = get_strong();
+        apartment_context ui;
+        if (doc)
+        {
+            doc->IsClosing = true;
+            doc->Editor.IsReadOnly(true);
+        }
+        bool taken = co_await WaitForTabTakenAsync(file, nullptr, std::chrono::milliseconds(0));
+        co_await ui;
+        if (doc)
+        {
+            doc->IsClosing = false;
+            UpdateReadOnly(doc);
+            if (taken)
+            {
+                RemoveDocument(doc);
+            }
+        }
     }
 
     fire_and_forget MainWindow::MoveTabToNewProcessAsync(std::shared_ptr<Document> doc, std::wstring file)
     {
-        // The tab stays here, read-only so no edit is lost, until the new process has opened it and deleted
-        // the file.
+        // The tab stays here, read-only so no edit is lost, until the new process has opened it, or failed to,
+        // or not claimed it within 30 seconds, or ended without opening it (see WaitForTabTakenAsync).
         auto strong = get_strong();
         apartment_context ui;
         doc->IsClosing = true; // no closing or reload questions for it meanwhile
@@ -639,11 +750,10 @@ namespace winrt::RadPad::implementation
         handle process{ started ? info.hProcess : nullptr };
         DWORD processId = process ? GetProcessId(process.get()) : 0;
 
-        bool taken = false;
-        for (int i = 0; started && i < 300 && !taken; ++i) // up to 30 seconds
+        bool taken = started && co_await WaitForTabTakenAsync(file, process.get(), std::chrono::seconds(30));
+        if (!started)
         {
-            co_await resume_after(std::chrono::milliseconds(100));
-            taken = !FileExists(file);
+            DeleteFileW(file.c_str());
         }
         co_await ui;
 

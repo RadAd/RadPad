@@ -43,15 +43,160 @@ namespace textfile
                 return {};
             }
 
-            int length = WideCharToMultiByte(codePage, 0, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
+            // In ANSI, characters the code page doesn't have would become '?' (or a look-alike, which is no
+            // better): refuse rather than lose them. UTF-8 has every character, and doesn't allow the check.
+            bool ansi = codePage != CP_UTF8;
+            DWORD flags = ansi ? WC_NO_BEST_FIT_CHARS : 0;
+            BOOL usedDefault = FALSE;
+            int length = WideCharToMultiByte(codePage, flags, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, ansi ? &usedDefault : nullptr);
             if (length == 0)
             {
                 winrt::throw_last_error();
             }
+            if (usedDefault)
+            {
+                throw winrt::hresult_error(HRESULT_FROM_WIN32(ERROR_NO_UNICODE_TRANSLATION),
+                    L"Some of its characters can't be saved as ANSI, which only has this PC's code page, and would be lost. "
+                    L"Choose another encoding, such as UTF-8, with the encoding button on the status bar or in Save As.");
+            }
 
             std::string bytes(static_cast<size_t>(length), '\0');
-            WideCharToMultiByte(codePage, 0, text.data(), static_cast<int>(text.size()), bytes.data(), length, nullptr, nullptr);
+            WideCharToMultiByte(codePage, flags, text.data(), static_cast<int>(text.size()), bytes.data(), length, nullptr, nullptr);
             return bytes;
+        }
+
+        // Whether bytes without a BOM look like UTF-16, from where the zero bytes are: text that's mostly ASCII,
+        // as most is, has a zero in the high byte of nearly every character, and almost never in the low byte.
+        std::optional<bool> DetectUtf16(std::string_view bytes) // true for big-endian
+        {
+            if (bytes.size() < 2 || bytes.size() % 2 != 0 || bytes.find('\0') == std::string_view::npos)
+            {
+                return std::nullopt;
+            }
+            size_t pairs = std::min<size_t>(bytes.size() / 2, 4096);
+            size_t evenZeros = 0, oddZeros = 0;
+            for (size_t i = 0; i < pairs; ++i)
+            {
+                evenZeros += bytes[2 * i] == '\0';
+                oddZeros += bytes[2 * i + 1] == '\0';
+            }
+            if (oddZeros >= pairs / 4 && evenZeros * 8 <= oddZeros)
+            {
+                return false;
+            }
+            if (evenZeros >= pairs / 4 && oddZeros * 8 <= evenZeros)
+            {
+                return true;
+            }
+            return std::nullopt;
+        }
+
+        void WriteAll(HANDLE file, std::string_view bytes)
+        {
+            size_t total = 0;
+            while (total < bytes.size())
+            {
+                DWORD chunk = static_cast<DWORD>(std::min<size_t>(bytes.size() - total, 1u << 30));
+                DWORD written = 0;
+                winrt::check_bool(WriteFile(file, bytes.data() + total, chunk, &written, nullptr));
+                if (written == 0)
+                {
+                    throw winrt::hresult_error(HRESULT_FROM_WIN32(ERROR_WRITE_FAULT), L"The file couldn't be written completely.");
+                }
+                total += written;
+            }
+        }
+
+        // Saves by writing a new file next to the original and swapping it in, so that if anything fails (a full
+        // disk, a lost network connection) the original is still there as it was. ReplaceFileW keeps the
+        // original's attributes (hidden and system ones included), permissions and creation time. Returns false,
+        // having changed nothing, when this way can't be used, so the caller writes the file in place instead:
+        // for a link (replacing would turn a symbolic link into a file, or split a hard link off), when the folder
+        // can't have a new file created in it, or when another program has the file open in a way that stops it
+        // being replaced. A new file is just written.
+        bool SaveByReplacing(std::wstring const& path, std::string_view bytes)
+        {
+            winrt::file_handle existing{ CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                                     nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr) };
+            if (!existing)
+            {
+                DWORD error = GetLastError();
+                if (error != ERROR_FILE_NOT_FOUND)
+                {
+                    return false;
+                }
+                winrt::file_handle file{ CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr) };
+                if (!file)
+                {
+                    winrt::throw_last_error();
+                }
+                try
+                {
+                    WriteAll(file.get(), bytes);
+                }
+                catch (...)
+                {
+                    file.close();
+                    DeleteFileW(path.c_str()); // nothing was there before, so don't leave part of a file
+                    throw;
+                }
+                return true;
+            }
+            BY_HANDLE_FILE_INFORMATION info{};
+            if (!GetFileInformationByHandle(existing.get(), &info) || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || info.nNumberOfLinks > 1)
+            {
+                return false;
+            }
+            existing.close();
+
+            std::wstring temp = std::format(L"{}.radpad-{:x}-{:x}.tmp", path, GetCurrentProcessId(), GetTickCount64());
+            winrt::file_handle file{ CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr) };
+            if (!file)
+            {
+                return false;
+            }
+            try
+            {
+                WriteAll(file.get(), bytes);
+                winrt::check_bool(FlushFileBuffers(file.get()));
+            }
+            catch (...)
+            {
+                file.close();
+                DeleteFileW(temp.c_str());
+                throw; // the original wasn't touched
+            }
+            file.close();
+            if (!ReplaceFileW(path.c_str(), temp.c_str(), nullptr, REPLACEFILE_IGNORE_MERGE_ERRORS | REPLACEFILE_IGNORE_ACL_ERRORS, nullptr, nullptr))
+            {
+                DeleteFileW(temp.c_str());
+                return false;
+            }
+            return true;
+        }
+
+        // Saves by overwriting the file. It isn't truncated when opened, so an existing hidden or system file can
+        // be written, and the space the new contents need is reserved first, so a full disk is found before any
+        // of the old contents are overwritten.
+        void SaveInPlace(std::wstring const& path, std::string_view bytes)
+        {
+            winrt::file_handle file{ CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr) };
+            if (!file)
+            {
+                winrt::throw_last_error();
+            }
+            LARGE_INTEGER size{};
+            winrt::check_bool(GetFileSizeEx(file.get(), &size));
+            LARGE_INTEGER length{};
+            length.QuadPart = static_cast<LONGLONG>(bytes.size());
+            if (length.QuadPart > size.QuadPart)
+            {
+                winrt::check_bool(SetFilePointerEx(file.get(), length, nullptr, FILE_BEGIN));
+                winrt::check_bool(SetEndOfFile(file.get()));
+                winrt::check_bool(SetFilePointerEx(file.get(), LARGE_INTEGER{}, nullptr, FILE_BEGIN));
+            }
+            WriteAll(file.get(), bytes);
+            winrt::check_bool(SetEndOfFile(file.get()));
         }
 
         void AppendUtf16(std::string& bytes, std::wstring_view text, bool bigEndian)
@@ -185,15 +330,20 @@ namespace textfile
             result.Encoding = TextEncoding::Utf8Bom;
             result.Text = Decode(CP_UTF8, view.substr(3), 0).value_or(L"");
         }
-        else if (view.starts_with("\xFF\xFE"))
+        else if (view.starts_with("\xFF\xFE") || view.starts_with("\xFE\xFF") || DetectUtf16(view))
         {
-            result.Encoding = TextEncoding::Utf16LE;
-            result.Text = DecodeUtf16(view.substr(2), false);
-        }
-        else if (view.starts_with("\xFE\xFF"))
-        {
-            result.Encoding = TextEncoding::Utf16BE;
-            result.Text = DecodeUtf16(view.substr(2), true);
+            // With a BOM, or without one (saving adds it).
+            bool bom = view.starts_with("\xFF\xFE") || view.starts_with("\xFE\xFF");
+            bool bigEndian = bom ? view.starts_with("\xFE\xFF") : *DetectUtf16(view);
+            auto body = bom ? view.substr(2) : view;
+            if (body.size() % 2 != 0)
+            {
+                // Half a character at the end: it can't be shown, so saving would lose it.
+                throw winrt::hresult_error(HRESULT_FROM_WIN32(ERROR_BAD_FORMAT),
+                    L"It's UTF-16 but has an odd number of bytes, so it's damaged or isn't text. It isn't opened, as saving it could lose its last byte.");
+            }
+            result.Encoding = bigEndian ? TextEncoding::Utf16BE : TextEncoding::Utf16LE;
+            result.Text = DecodeUtf16(body, bigEndian);
         }
         else if (auto utf8 = Decode(CP_UTF8, view, MB_ERR_INVALID_CHARS))
         {
@@ -204,6 +354,14 @@ namespace textfile
         {
             result.Encoding = TextEncoding::Ansi;
             result.Text = Decode(CP_ACP, view, 0).value_or(L"");
+        }
+
+        // The editor can't hold NUL characters, so text after one could be lost, and saving would then cut the
+        // file short. Files with them are binary, or in an encoding that isn't recognized.
+        if (result.Text.find(L'\0') != std::wstring::npos)
+        {
+            throw winrt::hresult_error(HRESULT_FROM_WIN32(ERROR_BAD_FORMAT),
+                L"It contains NUL characters, so it looks like a binary file rather than text. It isn't opened, as saving it could damage it.");
         }
 
         result.Eol = DetectLineEnding(result.Text);
@@ -238,14 +396,9 @@ namespace textfile
             break;
         }
 
-        winrt::file_handle file{ CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS,
-                                             FILE_ATTRIBUTE_NORMAL, nullptr) };
-        if (!file)
+        if (!SaveByReplacing(path, bytes))
         {
-            winrt::throw_last_error();
+            SaveInPlace(path, bytes);
         }
-
-        DWORD written = 0;
-        winrt::check_bool(WriteFile(file.get(), bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr));
     }
 }

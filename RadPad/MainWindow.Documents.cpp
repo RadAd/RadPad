@@ -582,7 +582,10 @@ namespace winrt::RadPad::implementation
             StatusMessageText().Text(std::format(L"{} was deleted by another program; save to keep it", doc->DisplayName()));
             return;
         }
-        if (doc->IsDirty && !doc->DeletedOnDisk)
+        // A file that was deleted and has come back marks the tab unsaved (see DeletedOnDisk) without any edits
+        // to lose, so only edits count here: the text, encoding or line endings differing from the saved file.
+        bool hasEdits = EditorText(doc->Editor) != doc->SavedText || doc->Encoding != doc->SavedEncoding || doc->Eol != doc->SavedEol;
+        if (hasEdits)
         {
             // Unsaved changes would be lost, so ask. One question at a time: try again next tick if a
             // dialog is already open.
@@ -618,6 +621,16 @@ namespace winrt::RadPad::implementation
         else
         {
             doc->DiskStamp = stamp; // don't ask again until the file changes again
+            if (std::exchange(doc->DeletedOnDisk, false))
+            {
+                // It was deleted and has come back: the tab stays unsaved for its edits, but no longer as deleted.
+                if (doc == CurrentDocument())
+                {
+                    StatusMessageText().Text(L"");
+                }
+                UpdateReadOnly(doc);
+                UpdateDocumentState(doc);
+            }
         }
     }
 

@@ -546,6 +546,19 @@ namespace winrt::RadPad::implementation
         m_outputPanelVisible = GetPrivateProfileIntW(L"View", L"OutputPanel", 0, path.c_str()) != 0;
         m_outputPanelHeight = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"View", L"OutputPanelHeight", 200, path.c_str())), 60, 2000);
 
+        LoadRecentFiles();
+    }
+
+    // The recent files are shared by every RadPad window, in this process or another, so they're read again
+    // before each change and saved straight after it, rather than with the other settings, which would write
+    // back this window's copy over files other windows have added since.
+    void MainWindow::LoadRecentFiles()
+    {
+        auto path = SettingsFilePath();
+        if (path.empty())
+        {
+            return; // nowhere to keep them, so this window's list is the only one
+        }
         m_recentFiles.clear();
         std::wstring file(32768, L'\0'); // long enough for any path
         for (int i = 1; i <= 10; ++i)
@@ -555,6 +568,20 @@ namespace winrt::RadPad::implementation
             {
                 m_recentFiles.emplace_back(file.c_str(), length);
             }
+        }
+    }
+
+    void MainWindow::SaveRecentFiles()
+    {
+        auto path = SettingsFilePath();
+        if (path.empty())
+        {
+            return;
+        }
+        WritePrivateProfileStringW(L"RecentFiles", nullptr, nullptr, path.c_str()); // remove the old list
+        for (size_t i = 0; i < m_recentFiles.size(); ++i)
+        {
+            WritePrivateProfileStringW(L"RecentFiles", std::format(L"File{}", i + 1).c_str(), m_recentFiles[i].c_str(), path.c_str());
         }
     }
 
@@ -584,11 +611,6 @@ namespace winrt::RadPad::implementation
         WritePrivateProfileStringW(L"View", L"RainbowBrackets", m_defaults.RainbowBrackets ? L"1" : L"0", path.c_str());
         WritePrivateProfileStringW(L"View", L"OutputPanel", m_outputPanelVisible ? L"1" : L"0", path.c_str());
         WritePrivateProfileStringW(L"View", L"OutputPanelHeight", std::to_wstring(static_cast<int>(m_outputPanelHeight)).c_str(), path.c_str());
-
-        WritePrivateProfileStringW(L"RecentFiles", nullptr, nullptr, path.c_str()); // remove the old list
-        for (size_t i = 0; i < m_recentFiles.size(); ++i)
-        {
-            WritePrivateProfileStringW(L"RecentFiles", std::format(L"File{}", i + 1).c_str(), m_recentFiles[i].c_str(), path.c_str());
-        }
+        // Not the recent files: see LoadRecentFiles.
     }
 }
