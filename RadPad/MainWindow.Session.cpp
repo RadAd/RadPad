@@ -262,6 +262,9 @@ namespace winrt::RadPad::implementation
 
             int failed = 0;
             std::vector<std::pair<std::shared_ptr<Document>, std::wstring>> restored;
+            // The selected tab, or if it couldn't be read the one before it (the first after it if there's none).
+            // Not by index, as tabs that couldn't be read are left out.
+            std::shared_ptr<Document> selectedDoc;
             for (int i = 0; i < count; ++i)
             {
                 wchar_t name[64]{};
@@ -270,15 +273,20 @@ namespace winrt::RadPad::implementation
                 if (doc)
                 {
                     restored.emplace_back(doc, name);
+                    if (i <= selected || !selectedDoc)
+                    {
+                        selectedDoc = doc;
+                    }
                 }
                 else
                 {
                     ++failed;
                 }
             }
-            if (!m_documents.empty())
+            uint32_t selectedIndex = 0;
+            if (selectedDoc && Tabs().TabItems().IndexOf(selectedDoc->Tab, selectedIndex))
             {
-                SelectTabAt(std::clamp(selected, 0, static_cast<int>(m_documents.size()) - 1));
+                SelectTabAt(static_cast<int>(selectedIndex));
             }
 
             // Maximized and minimized now it's shown. A window minimized from maximized comes back maximized.

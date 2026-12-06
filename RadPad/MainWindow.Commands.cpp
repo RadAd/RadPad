@@ -39,6 +39,7 @@ namespace winrt::RadPad::implementation
     {
         m_statusBarVisible = StatusBarItem().IsChecked();
         StatusBar().Visibility(m_statusBarVisible ? Visibility::Visible : Visibility::Collapsed);
+        SaveSettings(); // straight away, as every setting is (see SaveSettings)
     }
 
     void MainWindow::RainbowBrackets_Click(IInspectable const&, RoutedEventArgs const&)

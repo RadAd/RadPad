@@ -180,11 +180,30 @@ namespace textfile
                 throw; // the original wasn't touched
             }
             file.close();
-            if (!ReplaceFileW(path.c_str(), temp.c_str(), nullptr, REPLACEFILE_IGNORE_MERGE_ERRORS | REPLACEFILE_IGNORE_ACL_ERRORS, nullptr, nullptr))
+            // With a backup name, ReplaceFileW moves the original there, so if it fails part-way the original
+            // can be found and put back. Without one, some failures leave the original deleted, or renamed to a
+            // name nobody knows.
+            std::wstring backup = temp + L".old";
+            if (!ReplaceFileW(path.c_str(), temp.c_str(), backup.c_str(), REPLACEFILE_IGNORE_MERGE_ERRORS | REPLACEFILE_IGNORE_ACL_ERRORS, nullptr, nullptr))
             {
+                DWORD error = GetLastError();
+                // The original was moved to the backup name, but the new file couldn't be moved into its place,
+                // though it has taken the original's attributes. Try that move again.
+                if (error == ERROR_UNABLE_TO_MOVE_REPLACEMENT_2 && MoveFileExW(temp.c_str(), path.c_str(), 0))
+                {
+                    DeleteFileW(backup.c_str());
+                    return true;
+                }
+                // Otherwise put the original back if it was moved, and write the file in place instead. If it can't
+                // be put back, the backup is kept, so the original isn't lost.
+                if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES && GetFileAttributesW(backup.c_str()) != INVALID_FILE_ATTRIBUTES)
+                {
+                    MoveFileExW(backup.c_str(), path.c_str(), 0);
+                }
                 DeleteFileW(temp.c_str());
                 return false;
             }
+            DeleteFileW(backup.c_str());
             return true;
         }
 
@@ -338,10 +357,14 @@ namespace textfile
     LoadedText FromBytes(std::string_view view)
     {
         LoadedText result;
-        if (view.starts_with("\xEF\xBB\xBF"))
+        // Bytes that aren't valid in the encoding would be shown as U+FFFD and saved that way, changing them, so
+        // every encoding is read strictly. A UTF-8 BOM followed by bytes that aren't UTF-8 is read as ANSI,
+        // which keeps every byte (the BOM shows as three characters at the start).
+        std::optional<std::wstring> utf8Bom;
+        if (view.starts_with("\xEF\xBB\xBF") && (utf8Bom = Decode(CP_UTF8, view.substr(3), MB_ERR_INVALID_CHARS)))
         {
             result.Encoding = TextEncoding::Utf8Bom;
-            result.Text = Decode(CP_UTF8, view.substr(3), 0).value_or(L"");
+            result.Text = std::move(*utf8Bom);
         }
         else if (view.starts_with("\xFF\xFE") || view.starts_with("\xFE\xFF") || DetectUtf16(view))
         {
@@ -363,10 +386,20 @@ namespace textfile
             result.Encoding = TextEncoding::Utf8;
             result.Text = std::move(*utf8);
         }
-        else
+        else if (auto ansi = Decode(CP_ACP, view, MB_ERR_INVALID_CHARS))
         {
             result.Encoding = TextEncoding::Ansi;
-            result.Text = Decode(CP_ACP, view, 0).value_or(L"");
+            result.Text = std::move(*ansi);
+        }
+        else
+        {
+            // Not valid in this PC's code page either: on a PC whose ANSI code page is UTF-8 (Windows' "Use
+            // Unicode UTF-8" setting) any file that isn't UTF-8, or in a code page with multibyte characters a
+            // damaged one.
+            throw winrt::hresult_error(HRESULT_FROM_WIN32(ERROR_NO_UNICODE_TRANSLATION),
+                GetACP() == CP_UTF8
+                    ? L"It isn't UTF-8, UTF-16 or ANSI text, which on this PC is UTF-8, so some of its bytes can't be read. It isn't opened, as saving it would change them."
+                    : L"It has bytes that aren't valid UTF-8, UTF-16 or ANSI text, so it's damaged or isn't text. It isn't opened, as saving it would change them.");
         }
 
         // The editor can't hold NUL characters, so text after one could be lost, and saving would then cut the

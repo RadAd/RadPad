@@ -627,7 +627,12 @@ namespace winrt::RadPad::implementation
 
         // Only the settings this window has changed since it read or wrote them. Other RadPad windows share the
         // file, and writing all of them would put back this window's old values over ones another window has
-        // changed since (when this window closes, say).
+        // changed since (when this window closes, say). This is called as soon as any setting changes, so each
+        // change is written, also one that puts back the value this window started with.
+        if (m_savedSettings.empty())
+        {
+            return; // not read yet, so there's nothing to compare with
+        }
         auto values = SettingsValues();
         m_savedSettings.resize(values.size());
         for (size_t i = 0; i < values.size(); ++i)

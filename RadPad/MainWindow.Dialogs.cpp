@@ -30,11 +30,32 @@ namespace winrt::RadPad::implementation
         {
         }
         m_dialogOpen = false;
+        if (!m_pendingMessages.empty())
+        {
+            // A message that came while this was open. Shown after whatever follows this dialog has had its chance
+            // to open one of its own; if it has, the message waits for that one too.
+            DispatcherQueue().TryEnqueue(Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [this, strong]
+            {
+                if (!m_closed && !m_dialogOpen && !m_pendingMessages.empty())
+                {
+                    auto [title, message] = m_pendingMessages.front();
+                    m_pendingMessages.erase(m_pendingMessages.begin());
+                    ShowMessageAsync(title, message);
+                }
+            });
+        }
         co_return result;
     }
 
     fire_and_forget MainWindow::ShowMessageAsync(hstring title, hstring message)
     {
+        // Only one dialog can be open at a time, so a message that comes while one is open (a file forwarded from
+        // Explorer that can't be opened, say) waits for it to close, rather than not being shown.
+        if (m_dialogOpen)
+        {
+            m_pendingMessages.emplace_back(title, message);
+            co_return;
+        }
         auto strong = get_strong();
         ContentDialog dialog;
         dialog.Title(box_value(title));

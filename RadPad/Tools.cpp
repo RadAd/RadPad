@@ -305,19 +305,33 @@ namespace tools
             return result;
         }
 
-        // Whether ShellExecute would run command as a batch file (through cmd.exe): one ending .bat or .cmd, or
-        // one without an extension that's found, in directory or on the PATH, first as a .bat or .cmd file (by
-        // the order of PATHEXT, as cmd looks).
-        bool IsBatchFile(std::wstring command, std::wstring const& directory)
+        // Whether the arguments ShellExecute passes to command are read by cmd.exe as a command line: when it's
+        // cmd itself ("cmd", "cmd.exe", a path to it, or %ComSpec%), or a batch file, which runs through cmd: one
+        // ending .bat or .cmd, or one without an extension that's found, in directory or on the PATH, first as a
+        // .bat or .cmd file (by the order of PATHEXT, as cmd looks).
+        bool RunsThroughCmd(std::wstring command, std::wstring const& directory)
         {
             if (command.size() >= 2 && command.front() == L'"' && command.back() == L'"')
             {
                 command = command.substr(1, command.size() - 2);
             }
-            auto isBatch = [](std::wstring extension)
+            auto lower = [](std::wstring text)
             {
-                std::transform(extension.begin(), extension.end(), extension.begin(), towlower);
-                return extension == L".bat" || extension == L".cmd";
+                std::transform(text.begin(), text.end(), text.begin(), towlower);
+                return text;
+            };
+            auto name = lower(std::filesystem::path{ command }.filename().wstring());
+            wchar_t comSpec[MAX_PATH]{};
+            DWORD comSpecLength = GetEnvironmentVariableW(L"ComSpec", comSpec, MAX_PATH);
+            if (name == L"cmd" || name == L"cmd.exe"
+                || (comSpecLength > 0 && comSpecLength < MAX_PATH && lower(std::filesystem::path{ comSpec }.filename().wstring()) == name))
+            {
+                return true;
+            }
+            auto isBatch = [&](std::wstring const& extension)
+            {
+                auto ext = lower(extension);
+                return ext == L".bat" || ext == L".cmd";
             };
             auto extension = std::filesystem::path{ command }.extension().wstring();
             if (!extension.empty())
@@ -572,10 +586,10 @@ namespace tools
     {
         auto command = Expand(tool.Command, file);
         auto directory = tool.WorkingDirectory.empty() ? std::filesystem::path{ file.Path }.parent_path().wstring() : Expand(tool.WorkingDirectory, file);
-        // A batch file is run by cmd.exe, which reads its arguments as a command line, so the values of
-        // placeholders are escaped for it as for captured tools. Other programs get them as they are.
+        // cmd.exe, and a batch file, which runs through it, read their arguments as a command line, so the
+        // values of placeholders are escaped for cmd as for captured tools. Other programs get them as they are.
         auto arguments = Expand(tool.Arguments, file, true);
-        if (IsBatchFile(command, directory))
+        if (RunsThroughCmd(command, directory))
         {
             SetEnvironmentVariableW(std::wstring{ PercentSignVariable }.c_str(), L"%");
             arguments = EscapeForCmd(arguments);

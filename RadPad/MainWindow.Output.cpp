@@ -129,6 +129,7 @@ namespace winrt::RadPad::implementation
         OutputSplitter().Visibility(visibility);
         OutputPanel().Height(m_outputPanelHeight);
         OutputPanelItem().IsChecked(show);
+        SaveSettings(); // straight away, as every setting is (see SaveSettings); nothing is written if it hasn't changed
         auto box = OutputBox();
         box.FontFamily(Media::FontFamily{ m_fontFamily });
         box.FontSize(m_fontPoints * 96.0 / 72.0);
@@ -250,13 +251,21 @@ namespace winrt::RadPad::implementation
 
     void MainWindow::OutputSplitter_PointerReleased(IInspectable const& sender, PointerRoutedEventArgs const& e)
     {
+        bool dragging = m_splitterDragStart >= 0;
         sender.as<UIElement>().ReleasePointerCapture(e.Pointer());
         m_splitterDragStart = -1;
+        if (dragging)
+        {
+            SaveSettings(); // the new height
+        }
     }
 
     void MainWindow::OutputSplitter_PointerCaptureLost(IInspectable const& sender, PointerRoutedEventArgs const& e)
     {
-        m_splitterDragStart = -1;
+        if (std::exchange(m_splitterDragStart, -1) >= 0)
+        {
+            SaveSettings(); // the new height
+        }
         // Still highlighted if the pointer is still over it.
         auto bounds = sender.as<FrameworkElement>();
         auto point = e.GetCurrentPoint(bounds).Position();

@@ -362,14 +362,29 @@ namespace winrt::RadPad::implementation
             }
             else
             {
-                auto buffer = co_await response.Content().ReadAsBufferAsync();
-                if (buffer.Length() > textfile::MaxFileSize)
+                // Read a piece at a time, stopping once it's too large: without a Content-Length (a chunked
+                // download, say) there's no knowing how large it is until it's been read.
+                auto stream = co_await response.Content().ReadAsInputStreamAsync();
+                Windows::Storage::Streams::Buffer chunk(1024 * 1024);
+                std::string bytes;
+                for (;;)
                 {
-                    error = L"The file is too large to open.";
+                    auto read = co_await stream.ReadAsync(chunk, chunk.Capacity(), Windows::Storage::Streams::InputStreamOptions::Partial);
+                    if (read.Length() == 0)
+                    {
+                        break;
+                    }
+                    if (bytes.size() + read.Length() > textfile::MaxFileSize)
+                    {
+                        error = L"The file is too large to open.";
+                        break;
+                    }
+                    bytes.append(reinterpret_cast<char const*>(read.data()), read.Length());
                 }
-                else
+                stream.Close();
+                if (error.empty())
                 {
-                    loaded = textfile::FromBytes({ reinterpret_cast<char const*>(buffer.data()), buffer.Length() });
+                    loaded = textfile::FromBytes(bytes);
                 }
             }
         }
@@ -871,13 +886,15 @@ namespace winrt::RadPad::implementation
 
         // Like Notepad, closing the last tab closes the window. Not straight away: this can be in the middle of
         // dropping this window's last tab on another window, which closes this one itself when it's done.
+        // No questions when it does close, as there's nothing to save, but only then: if a tab has been opened
+        // meanwhile (a file forwarded from Explorer, say), the window stays, and closing it later must still ask.
         if (m_documents.empty())
         {
-            m_forceClose = true;
             DispatcherQueue().TryEnqueue([self = get_strong()]
             {
                 if (!self->m_closed && self->m_documents.empty())
                 {
+                    self->m_forceClose = true;
                     self->Close();
                 }
             });

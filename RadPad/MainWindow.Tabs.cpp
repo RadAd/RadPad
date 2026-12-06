@@ -300,15 +300,39 @@ namespace winrt::RadPad::implementation
                 return;
             }
             // Never delete it here: with no file left, the window it came from would take it as opened and close
-            // its copy. If it can't be renamed (antivirus has a file open, say), the claim is left, and that window
-            // keeps the tab when this process ends or the claim times out (see WaitForTabTakenAsync).
-            for (int attempt = 0; attempt < 20; ++attempt)
+            // its copy. If it can't be renamed (antivirus has a file open, say), it's tried again for a while on
+            // another thread, so this window doesn't stop responding; failing that the claim is left, and that
+            // window keeps the tab when this process ends or the claim times out (see WaitForTabTakenAsync).
+            if (!MoveFileExW(claimed.c_str(), FailedTabFile(file).c_str(), MOVEFILE_REPLACE_EXISTING))
             {
-                if (MoveFileExW(claimed.c_str(), FailedTabFile(file).c_str(), MOVEFILE_REPLACE_EXISTING))
+                [](std::wstring file) -> fire_and_forget
                 {
-                    return;
+                    co_await resume_background();
+                    for (int attempt = 0; attempt < 20; ++attempt)
+                    {
+                        co_await resume_after(std::chrono::milliseconds(50));
+                        if (MoveFileExW(ClaimedTabFile(file).c_str(), FailedTabFile(file).c_str(), MOVEFILE_REPLACE_EXISTING))
+                        {
+                            co_return;
+                        }
+                    }
+                }(file);
+            }
+        }
+
+        // Deletes a tab file that couldn't be deleted when its tab stayed in this window (antivirus or the indexer
+        // had it open, say), trying every few seconds for a while, so the text in it isn't left behind in the
+        // temp folder. Once deleted no window can claim it.
+        fire_and_forget DeleteTabFileLaterAsync(std::wstring file)
+        {
+            co_await resume_background();
+            for (int attempt = 0; attempt < 200 && FileExists(file); ++attempt) // up to 10 minutes
+            {
+                if (DeleteFileW(file.c_str()))
+                {
+                    co_return;
                 }
-                Sleep(50);
+                co_await resume_after(std::chrono::seconds(3));
             }
         }
 
@@ -330,7 +354,7 @@ namespace winrt::RadPad::implementation
                 auto now = std::chrono::steady_clock::now();
                 if (FileExists(failed))
                 {
-                    DeleteFileW(failed.c_str());
+                    if (!DeleteFileW(failed.c_str())) DeleteTabFileLaterAsync(failed);
                     co_return false;
                 }
                 if (FileExists(file))
@@ -346,10 +370,11 @@ namespace winrt::RadPad::implementation
                             continue; // claimed just now
                         }
                         // It can't be deleted (antivirus or the indexer has it open, say): try again shortly. After
-                        // 10 seconds keep the tab anyway. If it's claimed later the tab is then in both windows,
-                        // which loses nothing.
+                        // 10 seconds keep the tab anyway, and go on trying to delete the file in the background. If
+                        // it's claimed before then the tab is in both windows, which loses nothing.
                         if (++failedTakeBacks >= 100)
                         {
+                            DeleteTabFileLaterAsync(file);
                             co_return false;
                         }
                     }
@@ -361,7 +386,7 @@ namespace winrt::RadPad::implementation
                     // went, say). If that window does open the tab later, it's in both windows, which loses nothing.
                     if (ended || now - *claimedAt >= std::chrono::minutes(1))
                     {
-                        DeleteFileW(claimed.c_str()); // the window taking it closed before opening it
+                        if (!DeleteFileW(claimed.c_str())) DeleteTabFileLaterAsync(claimed); // the window taking it closed before opening it
                         co_return false;
                     }
                 }
@@ -370,7 +395,7 @@ namespace winrt::RadPad::implementation
                     // No file of any name: opened, unless the claim has only just become a failure.
                     if (FileExists(failed))
                     {
-                        DeleteFileW(failed.c_str());
+                        if (!DeleteFileW(failed.c_str())) DeleteTabFileLaterAsync(failed);
                         co_return false;
                     }
                     co_return true;

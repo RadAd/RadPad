@@ -378,6 +378,7 @@ namespace winrt::RadPad::implementation
         std::weak_ptr<Document> m_draggedDocument; // the tab being dragged from this window, if any
         std::wstring m_draggedTabFile;             // and the file holding it for another window to read
         bool m_dialogOpen{ false };
+        std::vector<std::pair<hstring, hstring>> m_pendingMessages; // title and text of messages waiting for the open dialog to close
         bool m_closePending{ false };
         bool m_forceClose{ false };
         bool m_closed{ false };
