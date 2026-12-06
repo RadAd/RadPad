@@ -305,6 +305,52 @@ namespace tools
             return result;
         }
 
+        // Whether ShellExecute would run command as a batch file (through cmd.exe): one ending .bat or .cmd, or
+        // one without an extension that's found, in directory or on the PATH, first as a .bat or .cmd file (by
+        // the order of PATHEXT, as cmd looks).
+        bool IsBatchFile(std::wstring command, std::wstring const& directory)
+        {
+            if (command.size() >= 2 && command.front() == L'"' && command.back() == L'"')
+            {
+                command = command.substr(1, command.size() - 2);
+            }
+            auto isBatch = [](std::wstring extension)
+            {
+                std::transform(extension.begin(), extension.end(), extension.begin(), towlower);
+                return extension == L".bat" || extension == L".cmd";
+            };
+            auto extension = std::filesystem::path{ command }.extension().wstring();
+            if (!extension.empty())
+            {
+                return isBatch(extension);
+            }
+            std::wstring pathExt(1024, L'\0');
+            pathExt.resize(GetEnvironmentVariableW(L"PATHEXT", pathExt.data(), static_cast<DWORD>(pathExt.size())));
+            if (pathExt.empty() || pathExt.size() >= 1024)
+            {
+                pathExt = L".COM;.EXE;.BAT;.CMD";
+            }
+            for (size_t start = 0; start < pathExt.size();)
+            {
+                size_t end = pathExt.find(L';', start);
+                end = end == std::wstring::npos ? pathExt.size() : end;
+                std::wstring ext = pathExt.substr(start, end - start);
+                start = end + 1;
+                if (ext.empty())
+                {
+                    continue;
+                }
+                bool found = !directory.empty() && GetFileAttributesW((std::filesystem::path{ directory } / (command + ext)).c_str()) != INVALID_FILE_ATTRIBUTES;
+                wchar_t foundPath[MAX_PATH];
+                found = found || SearchPathW(nullptr, command.c_str(), ext.c_str(), MAX_PATH, foundPath, nullptr) != 0;
+                if (found)
+                {
+                    return isBatch(ext);
+                }
+            }
+            return false;
+        }
+
         // Replaces $(Name) placeholders with details of the file, and $(Prompt) placeholders with the text typed for them.
         // Typed text is used as it is: placeholders in it aren't replaced. With mark, the values are marked (see Marked).
         std::wstring ExpandFilePlaceholders(std::wstring text, FileContext const& file, bool mark = false);
@@ -525,8 +571,19 @@ namespace tools
     std::optional<std::wstring> RunTool(Tool const& tool, FileContext const& file, HWND owner)
     {
         auto command = Expand(tool.Command, file);
-        auto arguments = Expand(tool.Arguments, file);
         auto directory = tool.WorkingDirectory.empty() ? std::filesystem::path{ file.Path }.parent_path().wstring() : Expand(tool.WorkingDirectory, file);
+        // A batch file is run by cmd.exe, which reads its arguments as a command line, so the values of
+        // placeholders are escaped for it as for captured tools. Other programs get them as they are.
+        auto arguments = Expand(tool.Arguments, file, true);
+        if (IsBatchFile(command, directory))
+        {
+            SetEnvironmentVariableW(std::wstring{ PercentSignVariable }.c_str(), L"%");
+            arguments = EscapeForCmd(arguments);
+        }
+        else
+        {
+            arguments = Unmarked(arguments);
+        }
 
         // ShellExecute rather than CreateProcess, so commands on the PATH or registered with Windows,
         // batch files and documents all work.

@@ -546,7 +546,39 @@ namespace winrt::RadPad::implementation
         m_outputPanelVisible = GetPrivateProfileIntW(L"View", L"OutputPanel", 0, path.c_str()) != 0;
         m_outputPanelHeight = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"View", L"OutputPanelHeight", 200, path.c_str())), 60, 2000);
 
+        m_savedSettings.clear();
+        for (auto const& setting : SettingsValues())
+        {
+            m_savedSettings.push_back(setting.Value);
+        }
         LoadRecentFiles();
+    }
+
+    // The settings SaveSettings writes, in the same order every time.
+    std::vector<MainWindow::SettingValue> MainWindow::SettingsValues() const
+    {
+        auto flag = [](bool value) { return std::wstring{ value ? L"1" : L"0" }; };
+        auto number = [](auto value) { return std::to_wstring(static_cast<int>(value)); };
+        return {
+            { L"Editor", L"FontFamily", m_fontFamily },
+            { L"View", L"ColorTheme", m_colorTheme },
+            { L"Editor", L"FontSize", std::format(L"{:g}", m_fontPoints) },
+            { L"Editor", L"Bold", flag(m_fontBold) },
+            { L"Editor", L"Italic", flag(m_fontItalic) },
+            { L"Editor", L"WordWrap", flag(m_defaults.WordWrap) },
+            { L"Editor", L"Zoom", number(m_defaults.Zoom) },
+            { L"Editor", L"InsertSpaces", flag(m_defaults.InsertSpaces) },
+            { L"Editor", L"IndentSize", number(m_defaults.IndentSize) },
+            { L"Editor", L"TabWidth", number(m_defaults.TabWidth) },
+            { L"Editor", L"Encoding", number(m_defaultEncoding) },
+            { L"Editor", L"LineEnding", number(m_defaultEol) },
+            { L"View", L"StatusBar", flag(m_statusBarVisible) },
+            { L"View", L"ShowWhitespace", flag(m_defaults.ShowWhitespace) },
+            { L"View", L"HighlightTrailingWhitespace", flag(m_defaults.HighlightTrailingWhitespace) },
+            { L"View", L"RainbowBrackets", flag(m_defaults.RainbowBrackets) },
+            { L"View", L"OutputPanel", flag(m_outputPanelVisible) },
+            { L"View", L"OutputPanelHeight", number(m_outputPanelHeight) },
+        };
     }
 
     // The recent files are shared by every RadPad window, in this process or another, so they're read again
@@ -593,24 +625,19 @@ namespace winrt::RadPad::implementation
             return;
         }
 
-        WritePrivateProfileStringW(L"Editor", L"FontFamily", m_fontFamily.c_str(), path.c_str());
-        WritePrivateProfileStringW(L"View", L"ColorTheme", m_colorTheme.c_str(), path.c_str());
-        WritePrivateProfileStringW(L"Editor", L"FontSize", std::format(L"{:g}", m_fontPoints).c_str(), path.c_str());
-        WritePrivateProfileStringW(L"Editor", L"Bold", m_fontBold ? L"1" : L"0", path.c_str());
-        WritePrivateProfileStringW(L"Editor", L"Italic", m_fontItalic ? L"1" : L"0", path.c_str());
-        WritePrivateProfileStringW(L"Editor", L"WordWrap", m_defaults.WordWrap ? L"1" : L"0", path.c_str());
-        WritePrivateProfileStringW(L"Editor", L"Zoom", std::to_wstring(m_defaults.Zoom).c_str(), path.c_str());
-        WritePrivateProfileStringW(L"Editor", L"InsertSpaces", m_defaults.InsertSpaces ? L"1" : L"0", path.c_str());
-        WritePrivateProfileStringW(L"Editor", L"IndentSize", std::to_wstring(m_defaults.IndentSize).c_str(), path.c_str());
-        WritePrivateProfileStringW(L"Editor", L"TabWidth", std::to_wstring(m_defaults.TabWidth).c_str(), path.c_str());
-        WritePrivateProfileStringW(L"Editor", L"Encoding", std::to_wstring(static_cast<int>(m_defaultEncoding)).c_str(), path.c_str());
-        WritePrivateProfileStringW(L"Editor", L"LineEnding", std::to_wstring(static_cast<int>(m_defaultEol)).c_str(), path.c_str());
-        WritePrivateProfileStringW(L"View", L"StatusBar", m_statusBarVisible ? L"1" : L"0", path.c_str());
-        WritePrivateProfileStringW(L"View", L"ShowWhitespace", m_defaults.ShowWhitespace ? L"1" : L"0", path.c_str());
-        WritePrivateProfileStringW(L"View", L"HighlightTrailingWhitespace", m_defaults.HighlightTrailingWhitespace ? L"1" : L"0", path.c_str());
-        WritePrivateProfileStringW(L"View", L"RainbowBrackets", m_defaults.RainbowBrackets ? L"1" : L"0", path.c_str());
-        WritePrivateProfileStringW(L"View", L"OutputPanel", m_outputPanelVisible ? L"1" : L"0", path.c_str());
-        WritePrivateProfileStringW(L"View", L"OutputPanelHeight", std::to_wstring(static_cast<int>(m_outputPanelHeight)).c_str(), path.c_str());
+        // Only the settings this window has changed since it read or wrote them. Other RadPad windows share the
+        // file, and writing all of them would put back this window's old values over ones another window has
+        // changed since (when this window closes, say).
+        auto values = SettingsValues();
+        m_savedSettings.resize(values.size());
+        for (size_t i = 0; i < values.size(); ++i)
+        {
+            if (values[i].Value != m_savedSettings[i])
+            {
+                WritePrivateProfileStringW(values[i].Section, values[i].Key, values[i].Value.c_str(), path.c_str());
+                m_savedSettings[i] = values[i].Value;
+            }
+        }
         // Not the recent files: see LoadRecentFiles.
     }
 }

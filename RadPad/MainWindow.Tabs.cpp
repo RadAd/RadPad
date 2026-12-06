@@ -294,15 +294,27 @@ namespace winrt::RadPad::implementation
         void FinishClaimedTabFile(std::wstring const& file, bool opened)
         {
             auto claimed = ClaimedTabFile(file);
-            if (opened || !MoveFileExW(claimed.c_str(), FailedTabFile(file).c_str(), MOVEFILE_REPLACE_EXISTING))
+            if (opened)
             {
                 DeleteFileW(claimed.c_str());
+                return;
+            }
+            // Never delete it here: with no file left, the window it came from would take it as opened and close
+            // its copy. If it can't be renamed (antivirus has a file open, say), the claim is left, and that window
+            // keeps the tab when this process ends or the claim times out (see WaitForTabTakenAsync).
+            for (int attempt = 0; attempt < 20; ++attempt)
+            {
+                if (MoveFileExW(claimed.c_str(), FailedTabFile(file).c_str(), MOVEFILE_REPLACE_EXISTING))
+                {
+                    return;
+                }
+                Sleep(50);
             }
         }
 
         // For the window a tab came from: waits until the window taking it has opened it (true) or won't
         // (false). An offer not claimed within unclaimedTimeout, or by the time process (if given) has ended, is
-        // taken back. A claim lasts until the window taking it says how it went, or its process ends.
+        // taken back. A claim lasts until the window taking it says how it went, or its process ends, or a minute.
         Windows::Foundation::IAsyncOperation<bool> WaitForTabTakenAsync(std::wstring file, HANDLE process, std::chrono::milliseconds unclaimedTimeout)
         {
             co_await resume_background();
@@ -310,6 +322,7 @@ namespace winrt::RadPad::implementation
             auto failed = FailedTabFile(file);
             auto start = std::chrono::steady_clock::now();
             std::optional<std::chrono::steady_clock::time_point> claimedAt;
+            int failedTakeBacks = 0;
             for (;;)
             {
                 // Whether the process had ended before the files were looked at, so it can't have changed them since.
@@ -328,14 +341,25 @@ namespace winrt::RadPad::implementation
                         {
                             co_return false; // taken back: it can't be claimed now
                         }
-                        continue; // claimed just now
+                        if (!FileExists(file))
+                        {
+                            continue; // claimed just now
+                        }
+                        // It can't be deleted (antivirus or the indexer has it open, say): try again shortly. After
+                        // 10 seconds keep the tab anyway. If it's claimed later the tab is then in both windows,
+                        // which loses nothing.
+                        if (++failedTakeBacks >= 100)
+                        {
+                            co_return false;
+                        }
                     }
                 }
                 else if (FileExists(claimed))
                 {
                     claimedAt = claimedAt.value_or(now);
-                    // Without a process to watch, a claim not settled within a minute is taken to have failed.
-                    if (ended || (!process && now - *claimedAt >= std::chrono::minutes(1)))
+                    // A claim not settled within a minute is taken to have failed (its window couldn't report how it
+                    // went, say). If that window does open the tab later, it's in both windows, which loses nothing.
+                    if (ended || now - *claimedAt >= std::chrono::minutes(1))
                     {
                         DeleteFileW(claimed.c_str()); // the window taking it closed before opening it
                         co_return false;
@@ -435,6 +459,12 @@ namespace winrt::RadPad::implementation
             savedEncoding = reader.Number();
             eol = reader.Number();
             savedEol = reader.Number();
+            // A damaged file is refused rather than opened with an encoding Save doesn't know.
+            auto inRange = [](int64_t value, int64_t count) { return value >= 0 && value < count; };
+            if (!inRange(encoding, textfile::EncodingCount) || !inRange(savedEncoding, textfile::EncodingCount) || !inRange(eol, 3) || !inRange(savedEol, 3))
+            {
+                throw std::runtime_error("bad tab file");
+            }
             language = reader.Text();
             deleted = reader.Number();
             hasStamp = reader.Number();

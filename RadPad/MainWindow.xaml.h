@@ -327,6 +327,14 @@ namespace winrt::RadPad::implementation
         // Settings
         void LoadSettings();
         void SaveSettings();
+        struct SettingValue
+        {
+            wchar_t const* Section;
+            wchar_t const* Key;
+            std::wstring Value;
+        };
+        std::vector<SettingValue> SettingsValues() const;
+        std::vector<std::wstring> m_savedSettings; // as this window last read or wrote them, in SettingsValues' order
 
         std::vector<std::shared_ptr<Document>> m_documents;
         std::vector<std::weak_ptr<Document>> m_recentTabs;    // most recently used first, for Ctrl+Tab

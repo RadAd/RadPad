@@ -43,14 +43,27 @@ namespace textfile
                 return {};
             }
 
-            // In ANSI, characters the code page doesn't have would become '?' (or a look-alike, which is no
-            // better): refuse rather than lose them. UTF-8 has every character, and doesn't allow the check.
-            bool ansi = codePage != CP_UTF8;
-            DWORD flags = ansi ? WC_NO_BEST_FIT_CHARS : 0;
+            // Characters that can't be written would be changed without a word, so refuse rather than lose them.
+            // In ANSI they're those the code page doesn't have, which would become '?' (or a look-alike, which is
+            // no better). UTF-8 has every character, but not half of one: a lone surrogate, which a damaged UTF-16
+            // file can have, would become U+FFFD. ANSI is UTF-8 on PCs with Windows' "Use Unicode UTF-8" setting,
+            // so it's checked as UTF-8 there (WideCharToMultiByte refuses the ANSI check for UTF-8).
+            if (codePage == CP_ACP)
+            {
+                codePage = GetACP();
+            }
+            bool utf8 = codePage == CP_UTF8;
+            DWORD flags = utf8 ? WC_ERR_INVALID_CHARS : WC_NO_BEST_FIT_CHARS;
             BOOL usedDefault = FALSE;
-            int length = WideCharToMultiByte(codePage, flags, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, ansi ? &usedDefault : nullptr);
+            int length = WideCharToMultiByte(codePage, flags, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, utf8 ? nullptr : &usedDefault);
             if (length == 0)
             {
+                if (GetLastError() == ERROR_NO_UNICODE_TRANSLATION)
+                {
+                    throw winrt::hresult_error(HRESULT_FROM_WIN32(ERROR_NO_UNICODE_TRANSLATION),
+                        L"It has a broken character (half of a UTF-16 surrogate pair), which UTF-8 can't hold, so it would be lost. "
+                        L"Save it as UTF-16 instead, with the encoding button on the status bar or in Save As, or remove the character.");
+                }
                 winrt::throw_last_error();
             }
             if (usedDefault)
@@ -394,6 +407,9 @@ namespace textfile
         case TextEncoding::Ansi:
             bytes = Encode(CP_ACP, converted);
             break;
+        default:
+            // Never write an empty file in place of one whose encoding isn't known.
+            throw winrt::hresult_error(E_INVALIDARG, L"Its encoding isn't one RadPad knows. Choose one with the encoding button on the status bar.");
         }
 
         if (!SaveByReplacing(path, bytes))

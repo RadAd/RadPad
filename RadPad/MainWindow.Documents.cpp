@@ -495,6 +495,15 @@ namespace winrt::RadPad::implementation
             }
         }
 
+        // Two tabs for one file would overwrite each other's saves, and each would see the other's as a change
+        // by another program.
+        if (auto other = FindDocumentByPath(path); other && other != doc)
+        {
+            ShowMessageAsync(hstring{ AppName }, hstring{ std::format(L"\"{}\" is open in another tab, so this tab wasn't saved over it.\n\n"
+                                                                      L"Close that tab first, or save this one under another name.", path) });
+            return false;
+        }
+
         std::wstring text = EditorText(doc->Editor);
         try
         {
@@ -667,7 +676,13 @@ namespace winrt::RadPad::implementation
         // Replaces the text with the file's, as one undoable edit, keeping the caret and scroll position.
         auto stamp = FileStamp(doc->Path);
         doc->PendingDiskStamp.reset();
-        doc->DiskStamp = stamp; // also when reading fails, so a file that can't be read isn't retried every second
+        // Also when reading fails, so a file that can't be read isn't retried every second. But not when the
+        // file has gone (deleted while the reload question was showing, say): the old stamp is kept, so the
+        // next checks see it has gone and mark the tab as deleted (see CheckDocumentFile).
+        if (stamp)
+        {
+            doc->DiskStamp = stamp;
+        }
         textfile::LoadedText loaded;
         try
         {
