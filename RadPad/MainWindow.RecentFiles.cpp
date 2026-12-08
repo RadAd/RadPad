@@ -135,7 +135,7 @@ namespace winrt::RadPad::implementation
 
     void MainWindow::OpenRecentFile(std::wstring path)
     {
-        if (!instance::IsUrl(path) && GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES)
+        if (!instance::IsUrl(path) && !IsArchiveItemPath(path) && GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES)
         {
             LoadRecentFiles();
             std::erase_if(m_recentFiles, [&](auto const& existing) { return PathsEqual(existing, path); });

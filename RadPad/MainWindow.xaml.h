@@ -25,7 +25,7 @@ namespace winrt::RadPad::implementation
         Microsoft::UI::Xaml::Controls::TabViewItem Tab{ nullptr };
         Microsoft::UI::Xaml::Controls::RichEditBox Editor{ nullptr };
         std::wstring Path;      // empty for an untitled document
-        std::wstring Url;       // for a document downloaded from the web, its address (Path is then empty)
+        std::wstring Url;       // for a document downloaded from the web, its address; for one read from inside a zip file, its path through that (Path is then empty)
         std::wstring SavedText; // editor text as of the last load/save, used for dirty tracking
         textfile::TextEncoding Encoding{ textfile::TextEncoding::Utf8 };
         textfile::TextEncoding SavedEncoding{ textfile::TextEncoding::Utf8 };
@@ -162,6 +162,7 @@ namespace winrt::RadPad::implementation
         std::shared_ptr<Document> FindDocument(Windows::Foundation::IInspectable const& tab);
         std::shared_ptr<Document> FindDocumentByPath(std::wstring const& path);
         void OpenFile(std::wstring const& path);
+        void OpenArchiveFile(std::wstring const& path);
         void OpenWithDialog();
         fire_and_forget OpenUrlAsync(std::wstring url);
         fire_and_forget AskForUrlAsync();

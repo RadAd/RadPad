@@ -5,13 +5,50 @@
 #include <winrt/Windows.Web.Http.Headers.h>
 
 // Documents: creating, opening, saving, closing, and reloading files changed by other programs.
+namespace
+{
+    // A file inside a zip file (see IsArchiveItemPath), read through the shell, which opens zip files as folders.
+    std::string ReadArchiveFile(std::wstring const& path)
+    {
+        winrt::com_ptr<IShellItem> item;
+        winrt::check_hresult(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.put())));
+        winrt::com_ptr<IStream> stream;
+        winrt::check_hresult(item->BindToHandler(nullptr, BHID_Stream, IID_PPV_ARGS(stream.put())));
+        std::string bytes;
+        std::vector<char> buffer(1024 * 1024);
+        for (;;)
+        {
+            ULONG read = 0;
+            HRESULT hr = stream->Read(buffer.data(), static_cast<ULONG>(buffer.size()), &read);
+            winrt::check_hresult(hr);
+            if (bytes.size() + read > textfile::MaxFileSize)
+            {
+                throw winrt::hresult_error(HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE), L"The file is too large to open.");
+            }
+            bytes.append(buffer.data(), read);
+            if (read == 0 || hr == S_FALSE)
+            {
+                return bytes;
+            }
+        }
+    }
+}
+
 namespace winrt::RadPad::implementation
 {
     std::wstring Document::DisplayName() const
     {
         if (Path.empty())
         {
-            return Url.empty() ? L"Untitled" : UrlFileName(Url);
+            if (Url.empty())
+            {
+                return L"Untitled";
+            }
+            if (instance::IsUrl(Url))
+            {
+                return UrlFileName(Url);
+            }
+            return Url.substr(Url.find_last_of(L"\\/") + 1); // a file in a zip file
         }
         auto slash = Path.find_last_of(L"\\/");
         return slash == std::wstring::npos ? Path : Path.substr(slash + 1);
@@ -278,8 +315,19 @@ namespace winrt::RadPad::implementation
             OpenUrlAsync(path);
             return;
         }
+        // Something the Open dialog let through that isn't a file (on a phone, say): its parsing name.
+        if (path.starts_with(L"::"))
+        {
+            ShowMessageAsync(hstring{ AppName }, L"That can't be opened: only files, files inside zip files, and web addresses can.");
+            return;
+        }
 
         std::wstring fullPath = FullPath(path);
+        if (IsArchiveItemPath(fullPath))
+        {
+            OpenArchiveFile(fullPath);
+            return;
+        }
         if (auto existing = FindDocumentByPath(fullPath))
         {
             Tabs().SelectedItem(existing->Tab);
@@ -300,6 +348,30 @@ namespace winrt::RadPad::implementation
         ShowLoadedText(loaded, fullPath, {});
         SHAddToRecentDocs(SHARD_PATHW, fullPath.c_str());
         AddRecentFile(fullPath);
+    }
+
+    void MainWindow::OpenArchiveFile(std::wstring const& path)
+    {
+        // Into a read-only tab, as a download is: it isn't tied to a file, so saving it asks where, and the saved
+        // copy can then be edited. Its path through the zip file stands in for the address, in Recent files and
+        // the saved session.
+        if (auto it = std::find_if(m_documents.begin(), m_documents.end(), [&](auto const& d) { return !d->Url.empty() && PathsEqual(d->Url, path); }); it != m_documents.end())
+        {
+            Tabs().SelectedItem((*it)->Tab);
+            return;
+        }
+        textfile::LoadedText loaded;
+        try
+        {
+            loaded = textfile::FromBytes(ReadArchiveFile(path));
+        }
+        catch (hresult_error const& e)
+        {
+            ShowMessageAsync(hstring{ AppName }, hstring{ std::format(L"Couldn't open \"{}\".\n\n{}", path, std::wstring_view{ e.message() }) });
+            return;
+        }
+        ShowLoadedText(loaded, {}, path);
+        AddRecentFile(path);
     }
 
     void MainWindow::ShowLoadedText(textfile::LoadedText const& loaded, std::wstring const& path, std::wstring const& url)
@@ -689,7 +761,7 @@ namespace winrt::RadPad::implementation
         auto item = ReadOnlyItem();
         item.IsChecked(doc->ReadOnly || !doc->CanWrite);
         item.IsEnabled(!doc->Path.empty() && doc->CanWrite);
-        item.Text(!doc->Url.empty() ? L"Read-only (downloaded; save a copy to edit)"
+        item.Text(!doc->Url.empty() ? (instance::IsUrl(doc->Url) ? L"Read-only (downloaded; save a copy to edit)" : L"Read-only (in a zip file; save a copy to edit)")
                   : doc->CanWrite   ? L"Read-only"
                                     : L"Read-only (no permission to change the file)");
     }

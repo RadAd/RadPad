@@ -95,6 +95,27 @@ namespace mainwindow
         return Awaiter{ queue };
     }
 
+    // Whether path names a file inside a zip file (or another archive Windows opens as a folder) by a path through
+    // it, as Explorer does: "C:\Files\archive.zip\folder\file.txt". It isn't a file or folder on disk itself, but
+    // the nearest part of the path before it that is, is a file. Opened by MainWindow::OpenArchiveFile.
+    inline bool IsArchiveItemPath(std::wstring const& path)
+    {
+        if (instance::IsUrl(path) || path.starts_with(L"::") || GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES)
+        {
+            return false;
+        }
+        std::filesystem::path name{ path };
+        for (auto parent = name.parent_path(); !parent.empty() && parent != parent.root_path(); parent = parent.parent_path())
+        {
+            DWORD attributes = GetFileAttributesW(parent.c_str());
+            if (attributes != INVALID_FILE_ATTRIBUTES)
+            {
+                return !(attributes & FILE_ATTRIBUTE_DIRECTORY);
+            }
+        }
+        return false;
+    }
+
     inline std::wstring FullPath(std::wstring const& path)
     {
         DWORD length = GetFullPathNameW(path.c_str(), 0, nullptr, nullptr);
@@ -888,7 +909,8 @@ namespace mainwindow
         filters.Apply(dialog.get());
         FILEOPENDIALOGOPTIONS options{};
         check_hresult(dialog->GetOptions(&options));
-        check_hresult(dialog->SetOptions(options | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM));
+        // Not FOS_FORCEFILESYSTEM, so files inside zip files can be chosen too.
+        check_hresult(dialog->SetOptions(options | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST));
 
         HRESULT hr = dialog->Show(owner);
         if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED))
@@ -905,7 +927,13 @@ namespace mainwindow
         {
             com_ptr<IShellItem> item;
             PWSTR path = nullptr;
-            if (SUCCEEDED(items->GetItemAt(i, item.put())) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
+            if (FAILED(items->GetItemAt(i, item.put())))
+            {
+                continue;
+            }
+            // One that isn't a file on disk (in a zip file, say) by the path Explorer shows for it, through the
+            // zip file. Something else that isn't a file gets a name that OpenFile says it can't open.
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || SUCCEEDED(item->GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING, &path)))
             {
                 paths.emplace_back(path);
                 CoTaskMemFree(path);
