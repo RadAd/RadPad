@@ -909,8 +909,9 @@ namespace mainwindow
         filters.Apply(dialog.get());
         FILEOPENDIALOGOPTIONS options{};
         check_hresult(dialog->GetOptions(&options));
-        // Not FOS_FORCEFILESYSTEM, so files inside zip files can be chosen too.
-        check_hresult(dialog->SetOptions(options | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST));
+        // Not FOS_FORCEFILESYSTEM, so files inside zip files can be chosen too. FOS_ALLNONSTORAGEITEMS, as without it
+        // the dialog takes a zip file as a file to open rather than going into it, and hides the folders in it.
+        check_hresult(dialog->SetOptions((options & ~FOS_FORCEFILESYSTEM) | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_ALLNONSTORAGEITEMS));
 
         HRESULT hr = dialog->Show(owner);
         if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED))
