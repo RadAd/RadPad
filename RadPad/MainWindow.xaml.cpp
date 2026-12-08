@@ -498,12 +498,25 @@ namespace winrt::RadPad::implementation
             co_return;
         }
 
+        // Items that can't be given as files (from a zip folder or a phone, say) make this throw.
         auto deferral = e.GetDeferral();
-        auto items = co_await e.DataView().GetStorageItemsAsync();
+        Windows::Foundation::Collections::IVectorView<IStorageItem> items{ nullptr };
+        try
+        {
+            items = co_await e.DataView().GetStorageItemsAsync();
+        }
+        catch (hresult_error const&)
+        {
+        }
         deferral.Complete();
+        if (!items)
+        {
+            co_return;
+        }
         for (auto const& item : items)
         {
-            if (auto file = item.try_as<StorageFile>())
+            // A virtual item has no path.
+            if (auto file = item.try_as<StorageFile>(); file && !file.Path().empty())
             {
                 OpenFile(std::wstring{ file.Path() });
             }

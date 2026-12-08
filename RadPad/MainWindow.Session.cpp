@@ -369,6 +369,16 @@ namespace winrt::RadPad::implementation
             return false;
         }
         auto folder = LiveFolder(root, m_sessionId);
+        // Should the folder have gone (it couldn't be moved back after a shutdown was cancelled, say), it's made
+        // again with every tab, not just those that have changed.
+        if (!FolderExists(folder))
+        {
+            for (auto const& doc : m_documents)
+            {
+                doc->AutosavedChange.reset();
+            }
+            m_autosavedIni.clear();
+        }
 
         // The tabs in the order shown, but not blank new ones. Each is written only when it's changed since it
         // was last written, to a temporary file that then replaces it.
@@ -440,7 +450,7 @@ namespace winrt::RadPad::implementation
         {
             ini += std::format(L"{}:{}={}\n", section, key, value);
         }
-        if (ini == m_autosavedIni && FolderExists(folder))
+        if (ini == m_autosavedIni)
         {
             return true;
         }

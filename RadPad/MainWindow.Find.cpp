@@ -195,7 +195,10 @@ namespace winrt::RadPad::implementation
             return;
         }
 
-        // Replace the selection if it's a match (found by Find next), then find the next one.
+        // Replace the selection if it's a match (found by Find next), then find the next one. The replacement is
+        // its own undo step: the typing before it is recorded first, and neither it nor typing after joins it.
+        UpdateHighlighting(doc, false);
+        doc->StartNewUndoRecord = true;
         if (IsChecked(RegexCheck()))
         {
             auto pattern = FindPattern();
@@ -232,6 +235,8 @@ namespace winrt::RadPad::implementation
                 InsertText(doc->Editor, ReplaceBox().Text());
             }
         }
+        UpdateHighlighting(doc, false);
+        doc->StartNewUndoRecord = true;
         FindNext(true);
     }
 
@@ -297,11 +302,14 @@ namespace winrt::RadPad::implementation
         }
 
         // Replace via the selection so the whole operation is a single undo step. The new text all takes
-        // one format, so the whole document is recoloured.
+        // one format, so the whole document is recoloured. Its own undo step, as for Replace.
+        UpdateHighlighting(doc, false);
+        doc->StartNewUndoRecord = true;
         Select(doc->Editor, 0, static_cast<int>(text.size()));
         doc->Editor.Document().Selection().SetText(TextSetOptions::None, result);
         Select(doc->Editor, 0, 0);
         UpdateHighlighting(doc, true);
+        doc->StartNewUndoRecord = true;
         StatusMessageText().Text(std::format(L"Replaced {} occurrence{}", count, count == 1 ? L"" : L"s"));
     }
 

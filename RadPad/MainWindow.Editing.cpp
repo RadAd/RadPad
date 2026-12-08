@@ -254,8 +254,13 @@ namespace winrt::RadPad::implementation
     void MainWindow::ChangeIndent(std::shared_ptr<Document> const& doc, bool outdent)
     {
         // Indents or outdents whole lines: those the selection touches, or the caret's line. A selection
-        // ending at the very start of a line doesn't include that line.
+        // ending at the very start of a line doesn't include that line. Nothing in a read-only tab, where the
+        // text can't change (the selection would otherwise be set for the indented text).
         auto editor = doc->Editor;
+        if (editor.IsReadOnly())
+        {
+            return;
+        }
         auto text = EditorText(editor);
         auto selection = editor.Document().Selection();
         auto size = text.size();

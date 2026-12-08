@@ -1,7 +1,11 @@
 # <img src="docs/icon.png" width="48" height="48" alt=""> RadPad
 
-[![Build](https://img.shields.io/github/actions/workflow/status/RadAd/RadPad/build.yml?branch=master&label=build)](https://github.com/RadAd/RadPad/actions/workflows/build.yml)
+[![Build](https://github.com/RadAd/RadPad/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/RadAd/RadPad/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/RadAd/RadPad)](https://github.com/RadAd/RadPad/releases/latest)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?logo=windows&logoColor=white)
+![Architectures](https://img.shields.io/badge/arch-x64%20%7C%20x86%20%7C%20ARM64-555555)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)
+![WinUI 3](https://img.shields.io/badge/WinUI%203-Windows%20App%20SDK%202.7-5B7CFA)
 
 A tabbed Notepad clone built with WinUI 3 (Windows App SDK 2.7) and C++/WinRT.
 

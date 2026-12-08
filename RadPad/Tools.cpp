@@ -305,6 +305,95 @@ namespace tools
             return result;
         }
 
+        // Arguments with marked values for cmd.exe itself, escaped. Unless told otherwise with /s, cmd removes the quotes
+        // around the command after /c or /k in some cases (when it holds & ( ) ^ |, say), which would leave a value
+        // the author put in quotes unquoted, with its & unescaped. So that command is put in quotes of its own, with
+        // /s, which always removes just those. Should the author have given /s already, the quotes it would remove
+        // are taken out first. With turnOffDelayed, /v:off goes first, so a ! in a value can't be expanded.
+        std::wstring ForCmdExe(std::wstring const& text, bool turnOffDelayed)
+        {
+            std::wstring start = turnOffDelayed ? L"/v:off " : L"";
+            // The /c or /k, in the author's text, outside quotes, at the start of a word.
+            bool inValue = false;
+            bool quoted = false;
+            bool hasS = false;
+            size_t command = std::wstring::npos;
+            for (size_t i = 0; i < text.size() && command == std::wstring::npos; ++i)
+            {
+                wchar_t c = text[i];
+                if (c == ValueStart || c == ValueEnd)
+                {
+                    inValue = c == ValueStart;
+                }
+                else if (!inValue && c == L'"')
+                {
+                    quoted = !quoted;
+                }
+                else if (!inValue && !quoted && c == L'/' && (i == 0 || text[i - 1] == L' ' || text[i - 1] == L'\t') && i + 1 < text.size())
+                {
+                    wchar_t option = towlower(text[i + 1]);
+                    if (option == L'c' || option == L'k')
+                    {
+                        command = i;
+                    }
+                    else if (option == L's' && (i + 2 == text.size() || text[i + 2] == L' ' || text[i + 2] == L'\t' || text[i + 2] == L'/'))
+                    {
+                        hasS = true;
+                    }
+                }
+            }
+            if (command == std::wstring::npos)
+            {
+                return start + EscapeForCmd(text);
+            }
+            // When the command starts with a quote, cmd removes the first and last quotes, unless (without /s) there
+            // are just two, with only an executable's name between them, which has a space and none of &<>()@^|. That's
+            // decided here as cmd would for the author's text (values count as plain text), and done here, so the
+            // command means what the author meant, with the values safely escaped.
+            std::wstring rest = text.substr(command + 2);
+            std::vector<size_t> quotes;
+            bool special = false;
+            inValue = false;
+            for (size_t i = 0; i < rest.size(); ++i)
+            {
+                if (rest[i] == ValueStart || rest[i] == ValueEnd)
+                {
+                    inValue = rest[i] == ValueStart;
+                }
+                else if (!inValue && rest[i] == L'"')
+                {
+                    quotes.push_back(i);
+                }
+                else if (!inValue && quotes.size() == 1 && std::wstring_view{ L"&<>()@^|" }.find(rest[i]) != std::wstring_view::npos)
+                {
+                    special = true;
+                }
+            }
+            size_t first = rest.find_first_not_of(L" \t");
+            if (first != std::wstring::npos && rest[first] == L'"')
+            {
+                bool keep = false;
+                if (!hasS && quotes.size() == 2)
+                {
+                    auto name = Unmarked(std::wstring_view{ rest }.substr(quotes[0] + 1, quotes[1] - quotes[0] - 1));
+                    wchar_t found[MAX_PATH];
+                    DWORD attributes = GetFileAttributesW(name.c_str());
+                    keep = !special && name.find_first_of(L" \t") != std::wstring::npos
+                        && ((attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY))
+                            || SearchPathW(nullptr, name.c_str(), L".exe", MAX_PATH, found, nullptr) != 0);
+                }
+                if (!keep)
+                {
+                    rest.erase(quotes.back(), 1);
+                    if (quotes.size() > 1)
+                    {
+                        rest.erase(quotes.front(), 1);
+                    }
+                }
+            }
+            return start + EscapeForCmd(text.substr(0, command)) + (hasS ? L"" : L"/s ") + text.substr(command, 2) + L" \"" + EscapeForCmd(rest) + L"\"";
+        }
+
         // Whether the arguments ShellExecute passes to command are read by cmd.exe as a command line: when it's
         // cmd itself ("cmd", "cmd.exe", a path to it, or %ComSpec%), or a batch file, which runs through cmd: one
         // ending .bat or .cmd, or one without an extension that's found, in directory or on the PATH, first as a
@@ -617,14 +706,10 @@ namespace tools
         if (RunsThroughCmd(command, directory))
         {
             SetEnvironmentVariableW(std::wstring{ PercentSignVariable }.c_str(), L"%");
-            arguments = EscapeForCmd(arguments);
             // ^ can't stop a ! from a value being expanded when delayed expansion is turned on (in the registry),
-            // so it's turned off for the command, unless the tool chooses with /v: itself. A batch file run by
-            // name doesn't expand ! in its arguments, so it needs nothing.
-            if (IsCmd(command) && Lowercase(tool.Arguments).find(L"/v:") == std::wstring::npos)
-            {
-                arguments = L"/v:off " + arguments;
-            }
+            // so cmd gets /v:off, unless the tool chooses with /v: itself. A batch file run by name doesn't expand
+            // ! in its arguments, so it needs nothing.
+            arguments = IsCmd(command) ? ForCmdExe(arguments, Lowercase(tool.Arguments).find(L"/v:") == std::wstring::npos) : EscapeForCmd(arguments);
         }
         else
         {
@@ -758,56 +843,67 @@ namespace tools
             std::wstring Decode(char const* data, size_t size, bool last)
             {
                 m_bytes.append(data, size);
-                // A UTF-8 character split between reads waits for the rest.
-                size_t complete = m_bytes.size();
-                if (m_codePage == CP_UTF8 && !last)
+                // Not UTF-8 after all: from here on, the console's code page.
+                if (m_detect && m_codePage == CP_UTF8)
                 {
-                    for (size_t back = 1; back <= 3 && back <= m_bytes.size(); ++back)
+                    size_t valid = last ? m_bytes.size() : CompleteUtf8();
+                    if (valid > 0 && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, m_bytes.data(), static_cast<int>(valid), nullptr, 0) == 0)
                     {
-                        auto c = static_cast<unsigned char>(m_bytes[m_bytes.size() - back]);
-                        if ((c & 0xC0) == 0x80)
-                        {
-                            continue; // a continuation byte
-                        }
-                        size_t length = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
-                        if (length > back)
-                        {
-                            complete = m_bytes.size() - back;
-                        }
-                        break;
+                        m_codePage = GetOEMCP();
+                        m_detect = false;
                     }
                 }
+                // A character split between reads waits for the rest.
+                size_t complete = last ? m_bytes.size() : m_codePage == CP_UTF8 ? CompleteUtf8() : CompleteDoubleByte();
                 std::wstring text = Convert(std::string_view{ m_bytes }.substr(0, complete));
                 m_bytes.erase(0, complete);
                 return Normalize(text, last);
             }
 
         private:
-            std::wstring Convert(std::string_view bytes)
+            // How many of the bytes make whole UTF-8 characters: all but an incomplete one at the end.
+            size_t CompleteUtf8() const
             {
-                if (bytes.empty())
+                for (size_t back = 1; back <= 3 && back <= m_bytes.size(); ++back)
                 {
-                    return {};
-                }
-                auto convert = [&](UINT codePage, DWORD flags)
-                {
-                    int length = MultiByteToWideChar(codePage, flags, bytes.data(), static_cast<int>(bytes.size()), nullptr, 0);
-                    std::wstring text(static_cast<size_t>(std::max(length, 0)), L'\0');
-                    if (length > 0)
+                    auto c = static_cast<unsigned char>(m_bytes[m_bytes.size() - back]);
+                    if ((c & 0xC0) == 0x80)
                     {
-                        MultiByteToWideChar(codePage, flags, bytes.data(), static_cast<int>(bytes.size()), text.data(), length);
+                        continue; // a continuation byte
                     }
-                    return std::pair{ length > 0, text };
-                };
-                if (m_detect && m_codePage == CP_UTF8)
-                {
-                    if (auto [ok, text] = convert(CP_UTF8, MB_ERR_INVALID_CHARS); ok)
-                    {
-                        return text;
-                    }
-                    m_codePage = GetOEMCP(); // not UTF-8 after all
+                    size_t length = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+                    return length > back ? m_bytes.size() - back : m_bytes.size();
                 }
-                return convert(m_codePage, 0).second;
+                return m_bytes.size();
+            }
+
+            // The same for a double-byte code page (932, 936, 949, 950): all but a lead byte at the end whose
+            // second byte hasn't come yet. A second byte can look like a lead byte, so the characters are
+            // counted from the start, which is always the start of one.
+            size_t CompleteDoubleByte() const
+            {
+                CPINFO info{};
+                if (!GetCPInfo(m_codePage, &info) || info.MaxCharSize < 2)
+                {
+                    return m_bytes.size();
+                }
+                size_t i = 0;
+                while (i < m_bytes.size())
+                {
+                    i += IsDBCSLeadByteEx(m_codePage, static_cast<BYTE>(m_bytes[i])) ? 2 : 1;
+                }
+                return i > m_bytes.size() ? m_bytes.size() - 1 : m_bytes.size();
+            }
+
+            std::wstring Convert(std::string_view bytes) const
+            {
+                int length = bytes.empty() ? 0 : MultiByteToWideChar(m_codePage, 0, bytes.data(), static_cast<int>(bytes.size()), nullptr, 0);
+                std::wstring text(static_cast<size_t>(std::max(length, 0)), L'\0');
+                if (length > 0)
+                {
+                    MultiByteToWideChar(m_codePage, 0, bytes.data(), static_cast<int>(bytes.size()), text.data(), length);
+                }
+                return text;
             }
 
             std::wstring Normalize(std::wstring const& text, bool last)

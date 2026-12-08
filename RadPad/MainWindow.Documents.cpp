@@ -843,9 +843,19 @@ namespace winrt::RadPad::implementation
     {
         // Closes the documents in order, asking about unsaved changes; Cancel stops at that document.
         auto strong = get_strong();
+        // Tabs can be closed, or moved to another window, while a save prompt is open, so each is looked for
+        // again after each one.
+        auto inWindow = [this](std::shared_ptr<Document> const& doc)
+        {
+            return std::find(m_documents.begin(), m_documents.end(), doc) != m_documents.end();
+        };
         for (auto const& doc : docs)
         {
-            if (doc->IsClosing)
+            if (m_closed)
+            {
+                co_return;
+            }
+            if (doc->IsClosing || !inWindow(doc))
             {
                 continue;
             }
@@ -856,9 +866,15 @@ namespace winrt::RadPad::implementation
             {
                 co_return;
             }
-            RemoveDocument(doc);
+            if (inWindow(doc))
+            {
+                RemoveDocument(doc);
+            }
         }
-        Tabs().SelectedItem(keep->Tab);
+        if (!m_closed && inWindow(keep))
+        {
+            Tabs().SelectedItem(keep->Tab);
+        }
     }
 
     void MainWindow::OpenContainingFolder(std::wstring const& path)

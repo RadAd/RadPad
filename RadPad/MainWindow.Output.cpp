@@ -21,14 +21,16 @@ namespace winrt::RadPad::implementation
                 co_return;
             }
             // Its last output and "Stopped" line are shown before the next tool's.
+            // The window's queue is got here, on the UI thread, not from the thread pool the waits resume on.
+            auto queue = DispatcherQueue();
             auto previous = m_runningTool;
             previous->Stop();
             for (int wait = 0; previous->IsRunning() && wait < 100; ++wait)
             {
                 co_await resume_after(std::chrono::milliseconds(50));
-                co_await ResumeOn(DispatcherQueue());
+                co_await ResumeOn(queue);
             }
-            co_await ResumeOn(DispatcherQueue()); // after what it queued
+            co_await ResumeOn(queue); // after what it queued
         }
 
         ShowOutputPanel(true);
@@ -348,7 +350,8 @@ namespace winrt::RadPad::implementation
                 int lineCount = LineCount(text);
                 int start = IndexOfLine(text, std::min(lineNumber, lineCount));
                 size_t lineEnd = std::min(text.find(L'\r', static_cast<size_t>(start)), text.size());
-                int position = std::min(start + column - 1, static_cast<int>(lineEnd));
+                // The column is clamped first, so a huge one can't overflow.
+                int position = start + std::min(column - 1, static_cast<int>(lineEnd) - start);
                 SelectAndReveal(doc->Editor, doc->ScrollViewer, position, 0);
                 FocusEditor(doc);
                 StatusMessageText().Text(L"");
