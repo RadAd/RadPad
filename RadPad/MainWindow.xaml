@@ -350,6 +350,8 @@
                                   ToolTipService.ToolTip="Wrap around (Alt+W)" AutomationProperties.AcceleratorKey="Alt+W" />
                         <CheckBox x:Name="IncrementalCheck" Content="Incremental" MinWidth="0" Click="FindOption_Click"
                                   AutomationProperties.AcceleratorKey="Alt+I" ToolTipService.ToolTip="Incremental (Alt+I): find as you type, from where the search started. F3 and Enter go on to the next match." />
+                        <CheckBox x:Name="HighlightAllCheck" Content="Highlight all" MinWidth="0" IsChecked="True" Click="FindOption_Click"
+                                  ToolTipService.ToolTip="Highlight all (Alt+H): shade every match in view while the find panel is open" AutomationProperties.AcceleratorKey="Alt+H" />
                     </StackPanel>
                     <Button Grid.Column="2" Click="CloseFind_Click" ToolTipService.ToolTip="Close (Esc)" AutomationProperties.Name="Close find">
                         <FontIcon Glyph="&#xE711;" FontSize="14" />

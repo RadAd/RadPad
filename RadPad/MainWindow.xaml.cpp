@@ -104,6 +104,7 @@ namespace winrt::RadPad::implementation
         RegexCheck().IsChecked(m_findRegex);
         WrapAroundCheck().IsChecked(m_findWrapAround);
         IncrementalCheck().IsChecked(m_findIncremental);
+        HighlightAllCheck().IsChecked(m_findHighlightAll);
         ShowOutputPanel(m_outputPanelVisible);
         // The bar above the output panel and the panel's heading resize it: they show the up-down pointer
         // (ProtectedCursor is only reachable through this interface) and highlight the bar under the pointer.
@@ -592,6 +593,7 @@ namespace winrt::RadPad::implementation
         m_findRegex = GetPrivateProfileIntW(L"Find", L"RegularExpression", 0, path.c_str()) != 0;
         m_findWrapAround = GetPrivateProfileIntW(L"Find", L"WrapAround", 1, path.c_str()) != 0;
         m_findIncremental = GetPrivateProfileIntW(L"Find", L"Incremental", 0, path.c_str()) != 0;
+        m_findHighlightAll = GetPrivateProfileIntW(L"Find", L"HighlightAll", 1, path.c_str()) != 0;
 
         m_savedSettings.clear();
         for (auto const& setting : SettingsValues())
@@ -629,6 +631,7 @@ namespace winrt::RadPad::implementation
             { L"Find", L"RegularExpression", flag(m_findRegex) },
             { L"Find", L"WrapAround", flag(m_findWrapAround) },
             { L"Find", L"Incremental", flag(m_findIncremental) },
+            { L"Find", L"HighlightAll", flag(m_findHighlightAll) },
         };
     }
 

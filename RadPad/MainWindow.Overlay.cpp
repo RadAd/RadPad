@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "MainWindowHelpers.h"
 
-// The overlay drawn over the editor: visible whitespace, trailing whitespace and wrap markers.
+// The overlay drawn over the editor: find matches, visible whitespace, trailing whitespace and wrap markers.
 namespace winrt::RadPad::implementation
 {
     void MainWindow::UpdateWhitespaceAvailability()
@@ -37,9 +37,10 @@ namespace winrt::RadPad::implementation
         clip.Rect({ origin.X, origin.Y, static_cast<float>(presenter.ActualWidth()), static_cast<float>(presenter.ActualHeight()) });
         overlay.Clip(clip);
 
+        DrawFindMatches(doc, presenter); // first, so markers are drawn over them
         if (doc->Settings.HighlightTrailingWhitespace)
         {
-            DrawTrailingWhitespace(doc, presenter); // first, so markers are drawn over it
+            DrawTrailingWhitespace(doc, presenter); // before the markers, so they're drawn over it
         }
         if (doc->Settings.WordWrap)
         {
@@ -252,6 +253,164 @@ namespace winrt::RadPad::implementation
             Shapes::Path path;
             path.Data(shapes);
             path.Fill(SolidColorBrush{ Windows::UI::Color{ 0x50, 0xE0, 0x40, 0x40 } });
+            overlay.Children().Append(path);
+        }
+        catch (hresult_error const&)
+        {
+            // A convenience; leave it off if RichEdit can't report positions.
+        }
+    }
+
+    // Every match of the find box's text in text, with the find panel's options, worked out again only when the
+    // text, search text or options change, so scrolling doesn't search again. Capped, to keep a search for a common
+    // letter in a large file from using a lot of memory; matches past the cap aren't highlighted. A bad regular
+    // expression finds nothing (Find next reports the mistake).
+    std::vector<std::pair<int, int>> const& MainWindow::FindMatches(std::wstring const& text)
+    {
+        constexpr size_t MaxMatches = 100000;
+        auto& cache = m_findMatches;
+        std::wstring needle{ FindBox().Text() };
+        bool matchCase = IsChecked(MatchCaseCheck());
+        bool regex = IsChecked(RegexCheck());
+        if (cache.Text == text && cache.Needle == needle && cache.MatchCase == matchCase && cache.Regex == regex)
+        {
+            return cache.Matches;
+        }
+        cache.Text = text;
+        cache.Needle = needle;
+        cache.MatchCase = matchCase;
+        cache.Regex = regex;
+        cache.Matches.clear();
+        if (needle.empty())
+        {
+            return cache.Matches;
+        }
+        if (regex)
+        {
+            try
+            {
+                auto flags = matchCase ? std::regex_constants::ECMAScript : std::regex_constants::ECMAScript | std::regex_constants::icase;
+                std::wregex pattern{ needle, flags };
+                auto searchText = ForRegex(text);
+                for (std::wsregex_iterator it(searchText.cbegin(), searchText.cend(), pattern), end; it != end && cache.Matches.size() < MaxMatches; ++it)
+                {
+                    if (it->length(0) > 0) // an empty match (^, say) has nothing to shade
+                    {
+                        cache.Matches.emplace_back(static_cast<int>(it->position(0)), static_cast<int>(it->length(0)));
+                    }
+                }
+            }
+            catch (std::regex_error const&)
+            {
+                cache.Matches.clear();
+            }
+            return cache.Matches;
+        }
+        std::wstring haystack = matchCase ? text : ToLower(text);
+        std::wstring key = matchCase ? needle : ToLower(needle);
+        for (size_t pos = haystack.find(key); pos != std::wstring::npos && cache.Matches.size() < MaxMatches; pos = haystack.find(key, pos + key.size()))
+        {
+            cache.Matches.emplace_back(static_cast<int>(pos), static_cast<int>(key.size()));
+        }
+        return cache.Matches;
+    }
+
+    void MainWindow::DrawFindMatches(std::shared_ptr<Document> const& doc, ScrollContentPresenter const& presenter)
+    {
+        // Highlight all: shades every match of the search text on screen while the find panel is open. The current
+        // match is the selection, drawn by the editor as usual.
+        if (FindPanel().Visibility() != Visibility::Visible || !IsChecked(HighlightAllCheck()) || FindBox().Text().empty())
+        {
+            return;
+        }
+        auto overlay = EditorOverlay();
+        auto viewer = doc->ScrollViewer;
+        auto document = doc->Editor.Document();
+        auto text = EditorText(doc->Editor);
+        auto length = static_cast<int>(text.size());
+        auto const& matches = FindMatches(text);
+        if (matches.empty())
+        {
+            return;
+        }
+        try
+        {
+            // The text on screen: from the first row in view to the end of the last (see FirstVisibleRow).
+            auto row = FirstVisibleRow(document, length, viewer);
+            if (!row)
+            {
+                return;
+            }
+            double height = presenter.ActualHeight();
+            int visibleStart = row.StartPosition();
+            int visibleEnd = visibleStart;
+            for (int count = 0; count < 1000; ++count)
+            {
+                if (CharRectInView(document, row.StartPosition(), length, viewer).Y >= height)
+                {
+                    break;
+                }
+                row.Expand(TextRangeUnit::Line);
+                visibleEnd = row.EndPosition();
+                if (visibleEnd <= row.StartPosition() || visibleEnd >= length)
+                {
+                    break;
+                }
+                row.SetRange(visibleEnd, visibleEnd);
+            }
+
+            auto origin = presenter.TransformToVisual(overlay).TransformPoint({ 0, 0 });
+            GeometryGroup shapes;
+            auto addRect = [&](Windows::Foundation::Rect const& rect)
+            {
+                RectangleGeometry geometry;
+                geometry.Rect({ origin.X + rect.X, origin.Y + rect.Y, rect.Width, rect.Height });
+                shapes.Children().Append(geometry);
+            };
+
+            // The first match ending after the start of the view, then each one until a match starts past its end.
+            auto it = std::lower_bound(matches.begin(), matches.end(), visibleStart, [](auto const& match, int position) { return match.first + match.second <= position; });
+            for (int drawn = 0; it != matches.end() && it->first < visibleEnd && drawn < 2000; ++it, ++drawn)
+            {
+                int start = it->first;
+                int end = std::min(it->first + it->second, length);
+                auto first = CharRectInView(document, start, length, viewer);
+                auto last = CharRectInView(document, end - 1, length, viewer);
+                if (std::abs(first.Y - last.Y) < 0.5f && last.X >= first.X)
+                {
+                    addRect({ first.X, first.Y, last.X + last.Width - first.X, first.Height }); // on one row
+                    continue;
+                }
+                // Across rows (a wrapped line, or a regular expression matching a line break): one rectangle per
+                // row. Long matches are capped, as each character's position is a separate request.
+                std::optional<Windows::Foundation::Rect> current;
+                for (int i = start; i < end && i < start + 500; ++i)
+                {
+                    if (text[i] == L'\r')
+                    {
+                        continue;
+                    }
+                    auto rect = CharRectInView(document, i, length, viewer);
+                    if (current && std::abs(rect.Y - current->Y) < 0.5f)
+                    {
+                        current->Width = rect.X + rect.Width - current->X;
+                        continue;
+                    }
+                    if (current)
+                    {
+                        addRect(*current);
+                    }
+                    current = rect;
+                }
+                if (current)
+                {
+                    addRect(*current);
+                }
+            }
+
+            Shapes::Path path;
+            path.Data(shapes);
+            path.Fill(SolidColorBrush{ Windows::UI::Color{ 0x60, 0xF0, 0xC0, 0x20 } }); // translucent amber, for light and dark themes
             overlay.Children().Append(path);
         }
         catch (hresult_error const&)

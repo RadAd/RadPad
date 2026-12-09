@@ -272,6 +272,17 @@ namespace winrt::RadPad::implementation
         void UpdateEditorOverlay();
         void DrawTrailingWhitespace(std::shared_ptr<Document> const& doc, Microsoft::UI::Xaml::Controls::ScrollContentPresenter const& presenter);
         void ScheduleOverlayUpdate();
+        void DrawFindMatches(std::shared_ptr<Document> const& doc, Microsoft::UI::Xaml::Controls::ScrollContentPresenter const& presenter);
+        std::vector<std::pair<int, int>> const& FindMatches(std::wstring const& text);
+        // Every match of the search text (start, length), as Highlight all last found them, and what they're for.
+        struct
+        {
+            std::wstring Text;
+            std::wstring Needle;
+            bool MatchCase{ false };
+            bool Regex{ false };
+            std::vector<std::pair<int, int>> Matches;
+        } m_findMatches;
         void DrawWrapMarkers(std::shared_ptr<Document> const& doc, Microsoft::UI::Xaml::Controls::ScrollContentPresenter const& presenter);
         void UpdateWhitespaceAvailability();
 
@@ -381,6 +392,7 @@ namespace winrt::RadPad::implementation
         bool m_findRegex{ false };
         bool m_findWrapAround{ true };
         bool m_findIncremental{ false };
+        bool m_findHighlightAll{ true };
         bool m_overlayUpdatePending{ false };
         std::vector<std::wstring> m_recentFiles;  // most recent first
         Microsoft::UI::Dispatching::DispatcherQueueTimer m_jumpListSyncTimer{ nullptr };

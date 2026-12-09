@@ -47,11 +47,13 @@ namespace winrt::RadPad::implementation
         m_findRegex = IsChecked(RegexCheck());
         m_findWrapAround = IsChecked(WrapAroundCheck());
         m_findIncremental = IsChecked(IncrementalCheck());
+        m_findHighlightAll = IsChecked(HighlightAllCheck());
         SaveSettings(); // straight away, as every setting is (see SaveSettings); nothing is written if it hasn't changed
         if (!FindBox().Text().empty())
         {
             IncrementalSearch(); // with the new options, if Incremental is ticked
         }
+        ScheduleOverlayUpdate(); // the highlighted matches
     }
 
     void MainWindow::StatusBar_Click(IInspectable const&, RoutedEventArgs const&)

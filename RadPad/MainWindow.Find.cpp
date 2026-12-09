@@ -22,11 +22,13 @@ namespace winrt::RadPad::implementation
         }
         FindBox().Focus(FocusState::Programmatic);
         FindBox().SelectAll();
+        ScheduleOverlayUpdate(); // the highlighted matches
     }
 
     void MainWindow::HideFindPanel()
     {
         FindPanel().Visibility(Visibility::Collapsed);
+        ScheduleOverlayUpdate(); // without the highlighted matches
         if (auto doc = CurrentDocument())
         {
             FocusEditor(doc);
@@ -369,6 +371,7 @@ namespace winrt::RadPad::implementation
         {
             IncrementalSearch();
         }
+        ScheduleOverlayUpdate(); // the highlighted matches
     }
 
     // With Incremental ticked, finds the search text again from where the search started, selecting the match
@@ -393,7 +396,7 @@ namespace winrt::RadPad::implementation
 
     void MainWindow::FindPanel_PreviewKeyDown(IInspectable const&, KeyRoutedEventArgs const& e)
     {
-        // Alt+C, Alt+R, Alt+W and Alt+I toggle the find options while focus is anywhere in the find panel.
+        // Alt+C, Alt+R, Alt+W, Alt+I and Alt+H toggle the find options while focus is anywhere in the find panel.
         if (!IsKeyDown(VK_MENU) || IsKeyDown(VK_CONTROL) || IsKeyDown(VK_SHIFT))
         {
             return;
@@ -405,6 +408,7 @@ namespace winrt::RadPad::implementation
         case VirtualKey::R: option = RegexCheck(); break;
         case VirtualKey::W: option = WrapAroundCheck(); break;
         case VirtualKey::I: option = IncrementalCheck(); break;
+        case VirtualKey::H: option = HighlightAllCheck(); break;
         default: return;
         }
         option.IsChecked(!IsChecked(option));
