@@ -204,6 +204,21 @@ namespace winrt::RadPad::implementation
                 e.Handled(true);
                 return;
             }
+            // F3 finds here, before RichEditBox sees it: it uses Shift+F3 to change the selection's case, as Word does,
+            // which would otherwise win over the Find previous shortcut. Ctrl finds the selected text.
+            if (key == VK_F3 && !alt)
+            {
+                if (ctrl)
+                {
+                    FindSelected(!shift);
+                }
+                else
+                {
+                    FindNext(!shift);
+                }
+                e.Handled(true);
+                return;
+            }
             if (!ctrl || alt)
             {
                 return;
