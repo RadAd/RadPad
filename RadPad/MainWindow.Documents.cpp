@@ -574,7 +574,7 @@ namespace winrt::RadPad::implementation
         {
             // In the current tab's folder, if it has one.
             auto current = CurrentDocument();
-            for (auto const& path : ShowOpenFileDialog(WindowHandle(), current ? DialogFolderFor(!current->Path.empty() ? current->Path : current->Url) : std::wstring{}))
+            for (auto const& path : ShowOpenFileDialog(WindowHandle(), current ? OpenDialogFolderFor(!current->Path.empty() ? current->Path : current->Url) : std::wstring{}))
             {
                 OpenFile(path);
             }

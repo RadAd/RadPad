@@ -942,6 +942,22 @@ namespace mainwindow
         return {};
     }
 
+    // The folder the Open dialog starts in for a document at this path. As DialogFolderFor, except that for a file
+    // inside a zip file it's the folder inside the zip file the file is in, so more files from it are close at hand.
+    inline std::wstring OpenDialogFolderFor(std::wstring const& path)
+    {
+        if (IsArchiveItemPath(path))
+        {
+            std::wstring folder = path.substr(0, path.find_last_of(L"\\/"));
+            com_ptr<IShellItem> item;
+            if (SUCCEEDED(SHCreateItemFromParsingName(folder.c_str(), nullptr, __uuidof(IShellItem), item.put_void())))
+            {
+                return folder;
+            }
+        }
+        return DialogFolderFor(path);
+    }
+
     // Starts a file dialog in this folder, if there is one.
     inline void StartDialogIn(IFileDialog* dialog, std::wstring const& folder)
     {
@@ -952,7 +968,7 @@ namespace mainwindow
         }
     }
 
-    // Shows the Open dialog, starting in folder (DialogFolderFor) unless it's empty.
+    // Shows the Open dialog, starting in folder (OpenDialogFolderFor) unless it's empty.
     inline std::vector<std::wstring> ShowOpenFileDialog(HWND owner, std::wstring const& folder)
     {
         std::vector<std::wstring> paths;
