@@ -2,7 +2,7 @@
 # puts in dist (the zip, the installer, and for ReleaseShared the MSIX for the Store) as artifacts of the run,
 # one file per artifact.
 # Pushing a version tag (v1.2.3, matching RadPad/Version.h) also publishes a GitHub release with the zips
-# and installers.
+# and installers; a tag with a pre-release label (v1.2.3-beta) publishes a pre-release.
 name: Build
 
 on:
@@ -83,6 +83,7 @@ jobs:
       - name: Check the tag matches Version.h
         run: |
           version=$(sed -nE 's/^#define RADPAD_VERSION_(MAJOR|MINOR|PATCH) +([0-9]+).*/\2/p' RadPad/Version.h | paste -sd.)
+          version+=$(sed -nE 's/^#define RADPAD_VERSION_PRERELEASE +"([^"]*)".*/\1/p' RadPad/Version.h)
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match RadPad/Version.h ($version)."
             exit 1
@@ -104,4 +105,7 @@ jobs:
             exit 1
           fi
           printf '%s\n' "${files[@]}"
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes "${files[@]}"
+          # A tag with a pre-release label (v1.1.0-beta) makes a pre-release, which isn't shown as the latest.
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes "${prerelease[@]}" "${files[@]}"

@@ -57,9 +57,10 @@ AppId={{6E3F2B8A-9C41-4D7E-A5B2-3F8C1D0E7A64}
 AppName=RadPad
 AppVersion={#AppVersion}
 AppVerName=RadPad {#AppVersion}
-; The version resource of the setup .exe itself.
+; The version resource of the setup .exe itself, numbers only (AppVersion may have a label, such as 1.1.0-beta).
 VersionInfoVersion={#GetVersionNumbersString(SourceDir + "\RadPad.exe")}
-VersionInfoProductVersion={#AppVersion}
+VersionInfoProductVersion={#GetVersionNumbersString(SourceDir + "\RadPad.exe")}
+VersionInfoProductTextVersion={#AppVersion}
 VersionInfoDescription=RadPad Setup
 ; Installs for the current user, without needing administrator rights, into
 ; %LOCALAPPDATA%\Programs\RadPad. The user can choose to install for everyone instead.
