@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="..\packages\Microsoft.Windows.CppWinRT.2.0.250303.1\build\native\Microsoft.Windows.CppWinRT.props" Condition="Exists('..\packages\Microsoft.Windows.CppWinRT.2.0.250303.1\build\native\Microsoft.Windows.CppWinRT.props')" />
   <Import Project="..\packages\Microsoft.Windows.SDK.BuildTools.10.0.26100.4654\build\Microsoft.Windows.SDK.BuildTools.props" Condition="Exists('..\packages\Microsoft.Windows.SDK.BuildTools.10.0.26100.4654\build\Microsoft.Windows.SDK.BuildTools.props')" />
@@ -99,6 +99,17 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <!-- The built app, such as Bin\x64Release\RadPad.exe. SolutionDir is only set when building the solution, so
+         building RadPad.vcxproj on its own uses the folder above this one, where the solution is. -->
+    <_RadPadSolutionDir>$(SolutionDir)</_RadPadSolutionDir>
+    <_RadPadSolutionDir Condition="'$(_RadPadSolutionDir)' == '' or '$(_RadPadSolutionDir)' == '*Undefined*'">$(MSBuildProjectDirectory)\..\</_RadPadSolutionDir>
+    <OutDir>$(_RadPadSolutionDir)Bin\$(Platform)$(Configuration)\</OutDir>
+    <!-- Intermediate files, relative to this project's folder: RadPad\Int\x64Release\. -->
+    <IntDir>Int\$(Platform)$(Configuration)\</IntDir>
+    <!-- Debugging (F5) in Visual Studio starts RadPad in the solution folder rather than the project folder. -->
+    <LocalDebuggerWorkingDirectory>$(_RadPadSolutionDir)</LocalDebuggerWorkingDirectory>
+  </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
       <PrecompiledHeader>Use</PrecompiledHeader>
@@ -373,8 +384,8 @@
     <ZipPackageDir>$(MSBuildProjectDirectory)\..\dist\</ZipPackageDir>
     <ZipPackagePath>$(ZipPackageDir)$(ProjectName)-$(Platform).zip</ZipPackagePath>
     <ZipPackagePath Condition="'$(WindowsAppSDKSelfContained)' != 'true'">$(ZipPackageDir)$(ProjectName)-$(Platform)-framework.zip</ZipPackagePath>
-    <!-- The files the zip and the installer are made from: <PackageStagingRoot>RadPad\. -->
-    <PackageStagingRoot>$(MSBuildProjectDirectory)\$(IntDir)package\</PackageStagingRoot>
+    <!-- The files the zip, the installer and the MSIX are made from: <PackageStagingRoot>RadPad\, such as dist\package\x64Release\RadPad\. -->
+    <PackageStagingRoot>$(ZipPackageDir)package\$(Platform)$(Configuration)\</PackageStagingRoot>
     <PackageStagingDir>$(PackageStagingRoot)$(ProjectName)\</PackageStagingDir>
   </PropertyGroup>
   <!--

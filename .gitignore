@@ -1,9 +1,11 @@
 .vs/
+Bin/
 x64/
 ARM64/
 Debug/
 Release/
 ReleaseShared/
+RadPad/Int/
 RadPad/x64/
 RadPad/ARM64/
 RadPad/Debug/

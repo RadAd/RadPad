@@ -14,13 +14,13 @@
 ; than carrying its own copy. It installs that runtime too if the PC doesn't have it (see [Code] at the end).
 ;
 ; It can also be built by hand with ISCC.exe, after a Release build, for example from the repository root:
-;   ISCC installer\RadPad.iss /DPlatform=x64 /DSourceDir=%CD%\RadPad\x64\Release\package\RadPad
+;   ISCC installer\RadPad.iss /DPlatform=x64 /DSourceDir=%CD%\dist\package\x64Release\RadPad
 
 #if Ver < EncodeVer(6, 3, 0)
   #error Inno Setup 6.3 or later is needed (for the x64compatible architecture identifier).
 #endif
 #ifndef SourceDir
-  #error SourceDir must name the folder of files to install, e.g. /DSourceDir=<repository>\RadPad\x64\Release\package\RadPad
+  #error SourceDir must name the folder of files to install, e.g. /DSourceDir=<repository>\dist\package\x64Release\RadPad
 #endif
 #if !FileExists(SourceDir + "\RadPad.exe")
   #error RadPad.exe isn't in SourceDir

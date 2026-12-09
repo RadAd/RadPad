@@ -1,6 +1,6 @@
 # Packages a ReleaseShared build of RadPad as an MSIX for the Microsoft Store: dist\RadPad-<platform>.msix.
 # The package holds the same files as the framework zip and installer: the files needed to run RadPad, which the
-# build stages in RadPad\<platform>\ReleaseShared\package\RadPad (see StagePackageFiles in RadPad.vcxproj). They
+# build stages in dist\package\<platform>ReleaseShared\RadPad (see StagePackageFiles in RadPad.vcxproj). They
 # don't include the Windows App SDK runtime: the manifest (installer\msix\AppxManifest.xml) declares a dependency on
 # Microsoft's Windows App Runtime package instead, which Windows and the Store install with RadPad, so the MSIX is
 # small. It adds logos drawn by MakeIcon.ps1.
@@ -29,10 +29,9 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot
 if (-not $SourceDir) {
-    # The build's staging folder: RadPad\<platform>\ReleaseShared when the solution is built, with another RadPad\
-    # in front when the project is built on its own. Win32 builds may leave the platform out.
-    $SourceDir = @("RadPad\$Platform\ReleaseShared", "RadPad\RadPad\$Platform\ReleaseShared", "RadPad\ReleaseShared", "RadPad\RadPad\ReleaseShared") |
-        ForEach-Object { Join-Path $root "$_\package\RadPad" } | Where-Object { Test-Path (Join-Path $_ "RadPad.exe") } | Select-Object -First 1
+    # The build's staging folder (PackageStagingRoot in RadPad.vcxproj).
+    $SourceDir = @("dist\package\${Platform}ReleaseShared") |
+        ForEach-Object { Join-Path $root "$_\RadPad" } | Where-Object { Test-Path (Join-Path $_ "RadPad.exe") } | Select-Object -First 1
     if (-not $SourceDir) { throw "The staged files for ReleaseShared|$Platform weren't found. Build ReleaseShared|$Platform first." }
 }
 if (-not (Test-Path (Join-Path $SourceDir "RadPad.exe"))) { throw "RadPad.exe isn't in $SourceDir. Build ReleaseShared|$Platform first." }
