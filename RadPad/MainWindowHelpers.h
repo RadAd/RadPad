@@ -919,7 +919,41 @@ namespace mainwindow
         std::vector<COMDLG_FILTERSPEC> m_specs; // points into m_names and m_patterns
     };
 
-    inline std::vector<std::wstring> ShowOpenFileDialog(HWND owner)
+    // The folder the Open and Save As dialogs start in for a document at this path: the nearest folder above it that
+    // exists. For a file inside a zip file that's the zip file's folder; for a file whose folder has gone, the
+    // nearest one left. Empty for a web address or no path, so the dialog uses its own default.
+    inline std::wstring DialogFolderFor(std::wstring const& path)
+    {
+        if (path.empty() || instance::IsUrl(path))
+        {
+            return {};
+        }
+        std::wstring folder = path;
+        for (auto slash = folder.find_last_of(L"\\/"); slash != std::wstring::npos && slash > 0; slash = folder.find_last_of(L"\\/"))
+        {
+            folder.resize(slash);
+            std::wstring probe = folder.back() == L':' ? folder + L"\\" : folder; // C: alone means the current folder on C:
+            DWORD attributes = GetFileAttributesW(probe.c_str());
+            if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY))
+            {
+                return probe;
+            }
+        }
+        return {};
+    }
+
+    // Starts a file dialog in this folder, if there is one.
+    inline void StartDialogIn(IFileDialog* dialog, std::wstring const& folder)
+    {
+        com_ptr<IShellItem> item;
+        if (!folder.empty() && SUCCEEDED(SHCreateItemFromParsingName(folder.c_str(), nullptr, __uuidof(IShellItem), item.put_void())))
+        {
+            dialog->SetFolder(item.get());
+        }
+    }
+
+    // Shows the Open dialog, starting in folder (DialogFolderFor) unless it's empty.
+    inline std::vector<std::wstring> ShowOpenFileDialog(HWND owner, std::wstring const& folder)
     {
         std::vector<std::wstring> paths;
 
@@ -931,6 +965,7 @@ namespace mainwindow
         // Not FOS_FORCEFILESYSTEM, so files inside zip files can be chosen too. FOS_ALLNONSTORAGEITEMS, as without it
         // the dialog takes a zip file as a file to open rather than going into it, and hides the folders in it.
         check_hresult(dialog->SetOptions((options & ~FOS_FORCEFILESYSTEM) | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_ALLNONSTORAGEITEMS));
+        StartDialogIn(dialog.get(), folder);
 
         HRESULT hr = dialog->Show(owner);
         if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED))
@@ -970,7 +1005,7 @@ namespace mainwindow
 
     // Shows the Save As dialog with an Encoding drop-down, like Notepad's. The file type starts on the
     // document's language, and choosing another type changes the extension the dialog adds.
-    inline std::optional<SaveDialogResult> ShowSaveFileDialog(HWND owner, std::wstring const& currentPath, std::wstring const& suggestedName, TextEncoding encoding, syntax::LanguageId language)
+    inline std::optional<SaveDialogResult> ShowSaveFileDialog(HWND owner, std::wstring const& folder, std::wstring const& suggestedName, TextEncoding encoding, syntax::LanguageId language)
     {
         constexpr DWORD EncodingGroupId = 100;
         constexpr DWORD EncodingComboId = 101;
@@ -982,14 +1017,8 @@ namespace mainwindow
         check_hresult(dialog->SetDefaultExtension(L"txt"));
         check_hresult(dialog->SetFileName(suggestedName.c_str()));
 
-        if (auto slash = currentPath.find_last_of(L"\\/"); slash != std::wstring::npos)
-        {
-            com_ptr<IShellItem> folder;
-            if (SUCCEEDED(SHCreateItemFromParsingName(currentPath.substr(0, slash).c_str(), nullptr, __uuidof(IShellItem), folder.put_void())))
-            {
-                dialog->SetFolder(folder.get());
-            }
-        }
+        StartDialogIn(dialog.get(), folder);
+
 
         auto customize = dialog.as<IFileDialogCustomize>();
         check_hresult(customize->StartVisualGroup(EncodingGroupId, L"Encoding:"));

@@ -572,7 +572,9 @@ namespace winrt::RadPad::implementation
     {
         try
         {
-            for (auto const& path : ShowOpenFileDialog(WindowHandle()))
+            // In the current tab's folder, if it has one.
+            auto current = CurrentDocument();
+            for (auto const& path : ShowOpenFileDialog(WindowHandle(), current ? DialogFolderFor(!current->Path.empty() ? current->Path : current->Url) : std::wstring{}))
             {
                 OpenFile(path);
             }
@@ -601,7 +603,7 @@ namespace winrt::RadPad::implementation
                     bool hasExtension = !patterns.empty() && patterns.front().starts_with(L"*.");
                     suggested = L"Untitled." + (hasExtension ? patterns.front().substr(2) : std::wstring{ L"txt" });
                 }
-                auto result = ShowSaveFileDialog(WindowHandle(), doc->Path, suggested, doc->Encoding, doc->Language);
+                auto result = ShowSaveFileDialog(WindowHandle(), DialogFolderFor(!doc->Path.empty() ? doc->Path : doc->Url), suggested, doc->Encoding, doc->Language);
                 if (!result)
                 {
                     return false;
