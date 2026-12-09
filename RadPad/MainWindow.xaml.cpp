@@ -100,6 +100,10 @@ namespace winrt::RadPad::implementation
         OnRecentFilesChanged();
         StatusBarItem().IsChecked(m_statusBarVisible);
         StatusBar().Visibility(m_statusBarVisible ? Visibility::Visible : Visibility::Collapsed);
+        MatchCaseCheck().IsChecked(m_findMatchCase);
+        RegexCheck().IsChecked(m_findRegex);
+        WrapAroundCheck().IsChecked(m_findWrapAround);
+        IncrementalCheck().IsChecked(m_findIncremental);
         ShowOutputPanel(m_outputPanelVisible);
         // The bar above the output panel and the panel's heading resize it: they show the up-down pointer
         // (ProtectedCursor is only reachable through this interface) and highlight the bar under the pointer.
@@ -584,6 +588,10 @@ namespace winrt::RadPad::implementation
         m_defaults.RainbowBrackets = GetPrivateProfileIntW(L"View", L"RainbowBrackets", 1, path.c_str()) != 0;
         m_outputPanelVisible = GetPrivateProfileIntW(L"View", L"OutputPanel", 0, path.c_str()) != 0;
         m_outputPanelHeight = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"View", L"OutputPanelHeight", 200, path.c_str())), 60, 2000);
+        m_findMatchCase = GetPrivateProfileIntW(L"Find", L"MatchCase", 0, path.c_str()) != 0;
+        m_findRegex = GetPrivateProfileIntW(L"Find", L"RegularExpression", 0, path.c_str()) != 0;
+        m_findWrapAround = GetPrivateProfileIntW(L"Find", L"WrapAround", 1, path.c_str()) != 0;
+        m_findIncremental = GetPrivateProfileIntW(L"Find", L"Incremental", 0, path.c_str()) != 0;
 
         m_savedSettings.clear();
         for (auto const& setting : SettingsValues())
@@ -617,6 +625,10 @@ namespace winrt::RadPad::implementation
             { L"View", L"RainbowBrackets", flag(m_defaults.RainbowBrackets) },
             { L"View", L"OutputPanel", flag(m_outputPanelVisible) },
             { L"View", L"OutputPanelHeight", number(m_outputPanelHeight) },
+            { L"Find", L"MatchCase", flag(m_findMatchCase) },
+            { L"Find", L"RegularExpression", flag(m_findRegex) },
+            { L"Find", L"WrapAround", flag(m_findWrapAround) },
+            { L"Find", L"Incremental", flag(m_findIncremental) },
         };
     }
 

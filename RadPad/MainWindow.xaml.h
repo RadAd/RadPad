@@ -127,6 +127,7 @@ namespace winrt::RadPad::implementation
         void FindPrevious_Click(Sender const&, ClickArgs const&);
         void FindSelectedNext_Click(Sender const&, ClickArgs const&);
         void FindSelectedPrevious_Click(Sender const&, ClickArgs const&);
+        void FindOption_Click(Sender const&, ClickArgs const&);
         void UpperCase_Click(Sender const&, ClickArgs const&);
         void LowerCase_Click(Sender const&, ClickArgs const&);
         void TitleCase_Click(Sender const&, ClickArgs const&);
@@ -373,6 +374,11 @@ namespace winrt::RadPad::implementation
         textfile::TextEncoding m_defaultEncoding{ textfile::TextEncoding::Utf8 }; // for new documents
         textfile::LineEnding m_defaultEol{ textfile::LineEnding::CRLF };
         bool m_statusBarVisible{ true };
+        // The find panel's options (settings, Find section), kept in step with its check boxes by FindOption_Click.
+        bool m_findMatchCase{ false };
+        bool m_findRegex{ false };
+        bool m_findWrapAround{ true };
+        bool m_findIncremental{ false };
         bool m_overlayUpdatePending{ false };
         std::vector<std::wstring> m_recentFiles;  // most recent first
         Microsoft::UI::Dispatching::DispatcherQueueTimer m_jumpListSyncTimer{ nullptr };

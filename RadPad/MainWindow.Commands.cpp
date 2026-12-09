@@ -40,6 +40,16 @@ namespace winrt::RadPad::implementation
         UpdateWhitespaceAvailability();
     }
 
+    void MainWindow::FindOption_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        // Match case, Regular expression, Wrap around or Incremental in the find panel.
+        m_findMatchCase = IsChecked(MatchCaseCheck());
+        m_findRegex = IsChecked(RegexCheck());
+        m_findWrapAround = IsChecked(WrapAroundCheck());
+        m_findIncremental = IsChecked(IncrementalCheck());
+        SaveSettings(); // straight away, as every setting is (see SaveSettings); nothing is written if it hasn't changed
+    }
+
     void MainWindow::StatusBar_Click(IInspectable const&, RoutedEventArgs const&)
     {
         m_statusBarVisible = StatusBarItem().IsChecked();
