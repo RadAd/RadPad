@@ -66,6 +66,8 @@ namespace winrt::RadPad::implementation
         syntax::LanguageId AutosavedLanguage{ syntax::PlainText };
         std::wstring AutosaveFile;
         Microsoft::UI::Xaml::Controls::ScrollViewer ScrollViewer{ nullptr }; // inside the editor's template
+        Microsoft::UI::Xaml::Controls::Button CloseButton{ nullptr };       // inside the tab's template; a dot while unsaved (UpdateCloseButton)
+        bool CloseButtonHovered{ false };
 
         std::wstring DisplayName() const;
     };
@@ -298,6 +300,7 @@ namespace winrt::RadPad::implementation
         void SetLineEnding(textfile::LineEnding eol);
         void UpdateDocumentState(std::shared_ptr<Document> const& doc);
         void UpdateTitle();
+        void UpdateCloseButton(std::shared_ptr<Document> const& doc);
         void UpdateStatusBar();
         void UpdateCaretPosition();
         void ApplyEditorSettings(std::shared_ptr<Document> const& doc);

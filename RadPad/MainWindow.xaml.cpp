@@ -287,38 +287,44 @@ namespace winrt::RadPad::implementation
         ++doc->ChangeCount; // for autosaving
         doc->IsDirty = doc->DeletedOnDisk || EditorText(doc->Editor) != doc->SavedText || doc->Encoding != doc->SavedEncoding || doc->Eol != doc->SavedEol;
 
+        // Unsaved changes show as a dot in place of the tab's close button (UpdateCloseButton), and in the tooltip.
         auto name = doc->DisplayName();
-        auto header = doc->IsDirty ? name + L" •" : name;
+        auto state = doc->DeletedOnDisk ? L"Moved or deleted by another program" : doc->IsDirty ? L"Unsaved changes" : L"";
+        auto header = name + L"\n" + state; // what's shown, to tell when it changes
         if (header != doc->Header)
         {
             doc->Header = header;
-            // The name and the unsaved marker are separate, so a long name is cut short with "..." rather than
-            // hiding the marker after it.
-            TextBlock nameText;
-            nameText.Text(name);
-            nameText.TextTrimming(TextTrimming::CharacterEllipsis);
-            Grid headerGrid;
-            headerGrid.HorizontalAlignment(HorizontalAlignment::Left);
-            ColumnDefinition nameColumn, markerColumn;
-            nameColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
-            markerColumn.Width(GridLengthHelper::Auto());
-            headerGrid.ColumnDefinitions().Append(nameColumn);
-            headerGrid.ColumnDefinitions().Append(markerColumn);
-            headerGrid.Children().Append(nameText);
-            if (doc->IsDirty)
-            {
-                TextBlock markerText;
-                markerText.Text(L" \x2022");
-                Grid::SetColumn(markerText, 1);
-                headerGrid.Children().Append(markerText);
-            }
-            doc->Tab.Header(headerGrid);
-            Automation::AutomationProperties::SetName(doc->Tab, hstring{ doc->IsDirty ? name + L", unsaved" : name });
-            ToolTipService::SetToolTip(doc->Tab, box_value(hstring{ !doc->Path.empty() ? doc->Path : !doc->Url.empty() ? doc->Url : name }));
+            doc->Tab.Header(box_value(hstring{ name }));
+            std::wstring where = !doc->Path.empty() ? doc->Path : !doc->Url.empty() ? doc->Url : name;
+            ToolTipService::SetToolTip(doc->Tab, box_value(hstring{ *state ? where + L"\n" + state : where }));
+            Automation::AutomationProperties::SetName(doc->Tab, hstring{ *state ? name + L", " + state : name });
+            UpdateCloseButton(doc);
             if (doc == CurrentDocument())
             {
                 UpdateTitle();
             }
+        }
+    }
+
+    void MainWindow::UpdateCloseButton(std::shared_ptr<Document> const& doc)
+    {
+        // A dot while the tab has unsaved changes, as in other editors, turning back into the cross while the mouse
+        // is over it so it's clear it still closes the tab. The dot is smaller than the cross's glyph size, as a full
+        // circle at that size looks much heavier than the thin cross.
+        if (!doc->CloseButton)
+        {
+            return; // not shown yet: done once the tab is loaded (CreateDocument)
+        }
+        if (doc->IsDirty && !doc->CloseButtonHovered)
+        {
+            FontIcon dot;
+            dot.Glyph(L"\xE91F");
+            dot.FontSize(8);
+            doc->CloseButton.Content(dot);
+        }
+        else
+        {
+            doc->CloseButton.Content(box_value(L"\xE711")); // the template's cross
         }
     }
 

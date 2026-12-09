@@ -275,6 +275,32 @@ namespace winrt::RadPad::implementation
         FontIconSource icon;
         icon.Glyph(L"");
         tab.IconSource(icon);
+        // The close button is in the tab's template, so it's found once the tab is shown. It shows a dot while the
+        // tab has unsaved changes, and the usual cross while the mouse is over it (UpdateCloseButton).
+        tab.Loaded([this, weakDoc](IInspectable const& sender, auto&&)
+        {
+            auto d = weakDoc.lock();
+            auto button = d ? FindDescendant<Button>(sender.as<DependencyObject>(), L"CloseButton") : nullptr;
+            if (!button || button == d->CloseButton)
+            {
+                return;
+            }
+            d->CloseButton = button;
+            d->CloseButtonHovered = false;
+            auto hover = [this, weakDoc](bool hovered)
+            {
+                if (auto hoveredDoc = weakDoc.lock(); hoveredDoc && hoveredDoc->CloseButtonHovered != hovered)
+                {
+                    hoveredDoc->CloseButtonHovered = hovered;
+                    UpdateCloseButton(hoveredDoc);
+                }
+            };
+            button.PointerEntered([hover](auto&&, auto&&) { hover(true); });
+            button.PointerExited([hover](auto&&, auto&&) { hover(false); });
+            button.PointerCanceled([hover](auto&&, auto&&) { hover(false); });
+            button.PointerCaptureLost([hover](auto&&, auto&&) { hover(false); });
+            UpdateCloseButton(d);
+        });
 
         doc->Tab = tab;
         tab.ContextFlyout(RootGrid().Resources().Lookup(box_value(L"TabMenu")).as<MenuFlyout>());

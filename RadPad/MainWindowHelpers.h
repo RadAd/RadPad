@@ -358,6 +358,25 @@ namespace mainwindow
         return nullptr;
     }
 
+    // The first descendant of type T with this x:Name in the visual tree, or nullptr.
+    template <typename T>
+    inline T FindDescendant(DependencyObject const& root, std::wstring_view name)
+    {
+        for (int i = 0, count = VisualTreeHelper::GetChildrenCount(root); i < count; ++i)
+        {
+            auto child = VisualTreeHelper::GetChild(root, i);
+            if (auto match = child.try_as<T>(); match && match.Name() == name)
+            {
+                return match;
+            }
+            if (auto match = FindDescendant<T>(child, name))
+            {
+                return match;
+            }
+        }
+        return nullptr;
+    }
+
     inline Primitives::ScrollBar FindVerticalScrollBar(DependencyObject const& root)
     {
         for (int i = 0, count = VisualTreeHelper::GetChildrenCount(root); i < count; ++i)
