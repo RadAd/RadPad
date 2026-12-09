@@ -70,6 +70,12 @@ namespace winrt::RadPad::implementation
         std::wstring DisplayName() const;
     };
 
+    // The status bar's message for a tab whose file has gone (DeletedOnDisk).
+    inline std::wstring DeletedMessage(std::shared_ptr<Document> const& doc)
+    {
+        return doc->DisplayName() + L" was moved or deleted by another program; save to keep it";
+    }
+
     struct MainWindow : MainWindowT<MainWindow>
     {
         MainWindow() = default;

@@ -683,7 +683,10 @@ namespace winrt::RadPad::implementation
             doc->DiskStamp.reset();
             doc->DeletedOnDisk = true;
             UpdateDocumentState(doc);
-            StatusMessageText().Text(std::format(L"{} was deleted by another program; save to keep it", doc->DisplayName()));
+            if (doc == CurrentDocument())
+            {
+                StatusMessageText().Text(DeletedMessage(doc)); // and when its tab is next shown (OnCurrentDocumentChanged)
+            }
             return;
         }
         // A file that was deleted and has come back marks the tab unsaved (see DeletedOnDisk) without any edits

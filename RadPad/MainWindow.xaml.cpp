@@ -292,7 +292,28 @@ namespace winrt::RadPad::implementation
         if (header != doc->Header)
         {
             doc->Header = header;
-            doc->Tab.Header(box_value(hstring{ header }));
+            // The name and the unsaved marker are separate, so a long name is cut short with "..." rather than
+            // hiding the marker after it.
+            TextBlock nameText;
+            nameText.Text(name);
+            nameText.TextTrimming(TextTrimming::CharacterEllipsis);
+            Grid headerGrid;
+            headerGrid.HorizontalAlignment(HorizontalAlignment::Left);
+            ColumnDefinition nameColumn, markerColumn;
+            nameColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+            markerColumn.Width(GridLengthHelper::Auto());
+            headerGrid.ColumnDefinitions().Append(nameColumn);
+            headerGrid.ColumnDefinitions().Append(markerColumn);
+            headerGrid.Children().Append(nameText);
+            if (doc->IsDirty)
+            {
+                TextBlock markerText;
+                markerText.Text(L" \x2022");
+                Grid::SetColumn(markerText, 1);
+                headerGrid.Children().Append(markerText);
+            }
+            doc->Tab.Header(headerGrid);
+            Automation::AutomationProperties::SetName(doc->Tab, hstring{ doc->IsDirty ? name + L", unsaved" : name });
             ToolTipService::SetToolTip(doc->Tab, box_value(hstring{ !doc->Path.empty() ? doc->Path : !doc->Url.empty() ? doc->Url : name }));
             if (doc == CurrentDocument())
             {

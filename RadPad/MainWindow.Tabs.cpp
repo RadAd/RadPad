@@ -185,7 +185,8 @@ namespace winrt::RadPad::implementation
         {
             doc->Editor.Visibility(doc == current ? Visibility::Visible : Visibility::Collapsed);
         }
-        StatusMessageText().Text(L"");
+        // A file that has gone is mentioned again whenever its tab is shown, as the tab only shows it as unsaved.
+        StatusMessageText().Text(current && current->DeletedOnDisk ? hstring{ DeletedMessage(current) } : hstring{});
         UpdateTitle();
         UpdateStatusBar();
         UpdateWhitespaceAvailability(); // depends on the tab's word wrap; also redraws the overlay
