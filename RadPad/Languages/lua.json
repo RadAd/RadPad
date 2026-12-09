@@ -1,0 +1,17 @@
+{
+  "name": "Lua",
+  "extensions": ["lua"],
+  "keywords": [
+    "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in",
+    "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while", "self"
+  ],
+  "types": [
+    "assert", "collectgarbage", "dofile", "error", "getmetatable", "ipairs", "load", "loadfile",
+    "loadstring", "next", "pairs", "pcall", "print", "rawequal", "rawget", "rawlen", "rawset",
+    "require", "select", "setmetatable", "tonumber", "tostring", "type", "unpack", "xpcall", "_G",
+    "_ENV", "_VERSION", "coroutine", "debug", "io", "math", "os", "package", "string", "table", "utf8"
+  ],
+  "lineComments": ["--"],
+  "strings": "\"'",
+  "longBrackets": true
+}

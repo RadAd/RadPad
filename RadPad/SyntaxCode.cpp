@@ -348,6 +348,29 @@ namespace syntax::detail
             }
             bool atLineStart = std::exchange(lineStart, false);
 
+            if (lang.LongBrackets)
+            {
+                // Lua's long brackets: [[ ... ]], or with any number of = between the brackets, as in [==[ ... ]==],
+                // closed only by the same number. After --, the same is a block comment. No escapes inside.
+                bool comment = s.StartsWith(i, L"--");
+                size_t open = comment ? i + 2 : i;
+                if (s.At(open) == L'[')
+                {
+                    size_t level = 0;
+                    while (s.At(open + 1 + level) == L'=')
+                    {
+                        ++level;
+                    }
+                    if (s.At(open + 1 + level) == L'[')
+                    {
+                        std::wstring close = L"]" + std::wstring(level, L'=') + L"]";
+                        size_t end = s.FindEnd(open + level + 2, close);
+                        s.Fill(i, end, comment ? TokenKind::Comment : TokenKind::String);
+                        i = end;
+                        continue;
+                    }
+                }
+            }
             if (s.StartsWith(i, lang.BlockStart))
             {
                 size_t end = s.FindEnd(i + lang.BlockStart.size(), lang.BlockEnd);

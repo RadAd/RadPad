@@ -50,6 +50,7 @@ namespace syntax::detail
         bool RawStrings = false;              // C++ R"delim(...)delim"
         bool VerbatimStrings = false;         // C# @"..." with "" as the escape
         bool TripleQuotes = false;            // Python """...""" and '''...'''
+        bool LongBrackets = false;            // Lua [[...]] and [==[...]==] strings, and --[[...]] comments
         bool Annotations = false;             // @name decorators and annotations
         bool PowerShellSyntax = false;        // $variables, -operators and -Parameters, Verb-Noun commands
         bool KeysAsProperties = false;        // JSON object keys

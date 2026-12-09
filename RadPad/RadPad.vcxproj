@@ -261,6 +261,9 @@
     <None Include="Languages\json.json">
       <DeploymentContent>true</DeploymentContent>
     </None>
+    <None Include="Languages\lua.json">
+      <DeploymentContent>true</DeploymentContent>
+    </None>
     <None Include="Languages\markdown.json">
       <DeploymentContent>true</DeploymentContent>
     </None>

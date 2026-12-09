@@ -88,7 +88,7 @@ The version is set in `RadPad/Version.h`, and only there. It's used for the exe'
 - **View > Highlight trailing whitespace** (on by default) shades spaces and tabs at the ends of lines, including lines that are only whitespace. Whitespace ending at the cursor isn't shaded, so it doesn't flash while you type.
 - **View > Rainbow brackets** (on by default) colours `()`, `[]` and `{}` in code by how deeply they're nested, cycling through three colours.
 - With word wrap on, a `↵` marker in the right margin shows each row that continues on the next row, so wrapped lines can be told apart from separate lines.
-- Syntax highlighting for Batch, C, C++, C#, CSS, Go, HTML (including `<script>` and `<style>`), INI, Inno Setup (`.iss`), Java, JavaScript, JSON, Markdown, PowerShell, Python, Resource Script (`.rc`), Rust, SQL, TypeScript and XML. In Markdown, headings, bold and italic text, code, links, lists, quotes and tables are coloured, and a fenced code block that names its language (` ```cpp `, ` ```python ` …) is coloured as that language. The language is picked from the file extension and can be changed from **Format > Language** or the status bar. Colours come from the colour theme chosen under **View > Color theme**: Visual Studio (the default), GitHub, Solarized, Monokai or One Dark, or your own (see below). Files over 1,000,000 characters are shown as plain text. Languages are defined in JSON files that users can add to (see below).
+- Syntax highlighting for Batch, C, C++, C#, CSS, Go, HTML (including `<script>` and `<style>`), INI, Inno Setup (`.iss`), Java, JavaScript, JSON, Lua, Markdown, PowerShell, Python, Resource Script (`.rc`), Rust, SQL, TypeScript and XML. In Markdown, headings, bold and italic text, code, links, lists, quotes and tables are coloured, and a fenced code block that names its language (` ```cpp `, ` ```python ` …) is coloured as that language. The language is picked from the file extension and can be changed from **Format > Language** or the status bar. Colours come from the colour theme chosen under **View > Color theme**: Visual Studio (the default), GitHub, Solarized, Monokai or One Dark, or your own (see below). Files over 1,000,000 characters are shown as plain text. Languages are defined in JSON files that users can add to (see below).
 - Open files from the command line or by dragging them onto the window. Files given on the command line (including from the taskbar jump list) open as tabs in the RadPad window already open on the current virtual desktop, if there is one, otherwise in a new window. Starting RadPad without files always opens a new window, as does middle-clicking (or Shift+clicking) its taskbar button.
 - **File > Recent files** lists the last 10 files opened or saved, newest first. Choosing a file that no longer exists removes it from the list.
 - The same files appear under **Recent** when you right-click RadPad on the taskbar. A file removed there with **Remove from this list** is also removed from **File > Recent files**.
@@ -148,12 +148,13 @@ To add a language, create a `.json` file in your folder. To change a built-in on
 Example:
 ```json
 {
-  "name": "Lua",
-  "extensions": ["lua"],
-  "keywords": "and break do else elseif end false for function if in local nil not or repeat return then true until while",
-  "types": ["print", "pairs", "ipairs", "string", "table"],
-  "lineComments": ["--"],
-  "blockComment": ["--[[", "]]"],
+  "name": "Kotlin",
+  "extensions": ["kt", "kts"],
+  "keywords": "as break class continue do else false for fun if in interface is null object package return super this throw true try typealias val var when while",
+  "types": ["Any", "Boolean", "Int", "Long", "Double", "String", "List", "Map", "println"],
+  "typeDeclarations": ["class", "interface", "object"],
+  "lineComments": ["//"],
+  "blockComment": ["/*", "*/"],
   "strings": "\"'"
 }
 ```
@@ -184,6 +185,7 @@ Lists such as `keywords` can be either an array of strings or a single string of
 | `rawStrings` | `true` for C++ raw strings `R"(...)"`. |
 | `verbatimStrings` | `true` for C# verbatim strings `@"..."`. |
 | `tripleQuotedStrings` | `true` for Python `"""..."""` and `'''...'''` strings. |
+| `longBrackets` | `true` for Lua long strings `[[...]]` and `[==[...]==]`, and long comments after the line comment marker (`--[[...]]`). |
 | `annotations` | `true` to colour `@name` decorators and annotations. |
 | `powerShellSyntax` | `true` for PowerShell `$variables`, `-Parameters` and `Verb-Noun` commands. |
 | `objectKeys` | `true` to colour JSON object keys differently from other strings. |
