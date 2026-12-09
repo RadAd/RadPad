@@ -187,6 +187,7 @@ Lists such as `keywords` can be either an array of strings or a single string of
 | `tripleQuotedStrings` | `true` for Python `"""..."""` and `'''...'''` strings. |
 | `longBrackets` | `true` for Lua long strings `[[...]]` and `[==[...]==]`, and long comments after the line comment marker (`--[[...]]`). |
 | `annotations` | `true` to colour `@name` decorators and annotations. |
+| `attributes` | `true` to colour C and C++ attributes such as `[[nodiscard]]` and `[[deprecated("reason")]]` as annotations, with strings inside them still coloured as strings. An attribute must end with `]]` before any `;`, `{` or `}`. |
 | `powerShellSyntax` | `true` for PowerShell `$variables`, `-Parameters` and `Verb-Noun` commands. |
 | `objectKeys` | `true` to colour JSON object keys differently from other strings. |
 | `scriptLanguage`, `styleLanguage` | Markup only: names of the languages used inside `<script>` and `<style>` elements. |

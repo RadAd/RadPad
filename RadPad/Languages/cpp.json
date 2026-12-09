@@ -12,7 +12,7 @@
     "import", "module", "mutable", "namespace", "new", "noexcept", "not", "not_eq", "nullptr",
     "operator", "or", "or_eq", "override", "private", "protected", "public", "reinterpret_cast",
     "requires", "static_assert", "static_cast", "template", "this", "thread_local", "throw", "try",
-    "typeid", "typename", "using", "virtual", "xor", "xor_eq"
+    "typeid", "typename", "using", "virtual", "xor", "xor_eq", "__declspec", "__attribute__"
   ],
   "types": [
     "bool", "char", "double", "float", "int", "long", "short", "signed", "unsigned", "void",
@@ -76,5 +76,6 @@
   "strings": "\"",
   "charLiterals": true,
   "preprocessor": true,
-  "rawStrings": true
+  "rawStrings": true,
+  "attributes": true
 }

@@ -465,6 +465,46 @@ namespace syntax::detail
                 }
                 continue;
             }
+            if (lang.Attributes && s.StartsWith(i, L"[["))
+            {
+                // A C/C++ attribute, [[nodiscard]] or [[deprecated("use Bar")]], coloured as an annotation up to
+                // its ]], with strings inside coloured as strings. [[ only starts an attribute in C++: a lambda
+                // in a subscript needs a space or parentheses (a[ [] { ... }() ]). Only when its ]] is found before
+                // a ; { or }, which an attribute can't contain outside a string, so an unclosed [[ (or Objective-C's
+                // [[Foo alloc] init] in a header) doesn't colour the rest of the file.
+                size_t close = npos;
+                for (size_t j = i + 2; j < n;)
+                {
+                    if (s.StartsWith(j, L"]]"))
+                    {
+                        close = j;
+                        break;
+                    }
+                    if (text[j] == L';' || text[j] == L'{' || text[j] == L'}')
+                    {
+                        break;
+                    }
+                    j = text[j] == L'"' ? s.ScanString(j, L'"', lang.Escape, false) : j + 1;
+                }
+                if (close != npos)
+                {
+                    s.Fill(i, close + 2, TokenKind::Preprocessor);
+                    for (size_t j = i + 2; j < close;)
+                    {
+                        if (text[j] == L'"')
+                        {
+                            size_t end = std::min(s.ScanString(j, L'"', lang.Escape, false), close);
+                            s.Fill(j, end, TokenKind::String);
+                            MarkEscapes(s, j + 1, end, lang.Escape);
+                            j = end;
+                            continue;
+                        }
+                        ++j;
+                    }
+                    i = close + 2;
+                    continue;
+                }
+            }
             if (lang.Annotations && c == L'@' && IsIdentStart(s.At(i + 1)))
             {
                 size_t j = i + 1;

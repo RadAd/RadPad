@@ -52,6 +52,7 @@ namespace syntax::detail
         bool TripleQuotes = false;            // Python """...""" and '''...'''
         bool LongBrackets = false;            // Lua [[...]] and [==[...]==] strings, and --[[...]] comments
         bool Annotations = false;             // @name decorators and annotations
+        bool Attributes = false;              // C and C++ [[attributes]]
         bool PowerShellSyntax = false;        // $variables, -operators and -Parameters, Verb-Noun commands
         bool KeysAsProperties = false;        // JSON object keys
         std::wstring ScriptLanguage;          // markup: language of <script> contents

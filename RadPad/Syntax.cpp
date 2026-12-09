@@ -237,6 +237,7 @@ namespace syntax
             lang.TripleQuotes = ReadBool(json, L"tripleQuotedStrings");
             lang.LongBrackets = ReadBool(json, L"longBrackets");
             lang.Annotations = ReadBool(json, L"annotations");
+            lang.Attributes = ReadBool(json, L"attributes");
             lang.PowerShellSyntax = ReadBool(json, L"powerShellSyntax");
             lang.KeysAsProperties = ReadBool(json, L"objectKeys");
             lang.ScriptLanguage = ReadString(json, L"scriptLanguage");
