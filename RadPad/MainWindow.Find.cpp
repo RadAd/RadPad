@@ -58,25 +58,12 @@ namespace winrt::RadPad::implementation
         std::wstring selected = SelectedText(doc->Editor);
         if (selected.empty())
         {
-            std::wstring text = EditorText(doc->Editor);
-            size_t caret = std::min(static_cast<size_t>(std::max(SelectionStart(doc->Editor), 0)), text.size());
-            auto isWordChar = [](wchar_t c) { return iswalnum(c) || c == L'_'; };
-            size_t start = caret, end = caret;
-            while (start > 0 && isWordChar(text[start - 1]))
-            {
-                --start;
-            }
-            while (end < text.size() && isWordChar(text[end]))
-            {
-                ++end;
-            }
-            if (start == end)
+            if (!SelectWordAtCaret(doc->Editor))
             {
                 StatusMessageText().Text(L"Select the text to find");
                 return;
             }
-            Select(doc->Editor, static_cast<int>(start), static_cast<int>(end - start));
-            selected = text.substr(start, end - start);
+            selected = SelectedText(doc->Editor);
         }
         if (selected.find(L'\r') != std::wstring::npos)
         {

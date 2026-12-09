@@ -237,6 +237,13 @@
                     <MenuFlyoutItem Text="Select all" Click="SelectAll_Click" KeyboardAcceleratorTextOverride="Ctrl+A">
                         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B3;" /></MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
+                    <!-- Ctrl+U and Ctrl+Shift+U are handled in the editor's PreviewKeyDown, so only the shortcut text is shown. -->
+                    <MenuFlyoutSubItem Text="Change case">
+                        <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE8E9;" /></MenuFlyoutSubItem.Icon>
+                        <MenuFlyoutItem Text="UPPERCASE" Click="UpperCase_Click" KeyboardAcceleratorTextOverride="Ctrl+Shift+U" />
+                        <MenuFlyoutItem Text="lowercase" Click="LowerCase_Click" KeyboardAcceleratorTextOverride="Ctrl+U" />
+                        <MenuFlyoutItem Text="Title Case" Click="TitleCase_Click" />
+                    </MenuFlyoutSubItem>
                     <MenuFlyoutItem Text="Time/Date" Click="TimeDate_Click">
                         <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE787;" /></MenuFlyoutItem.Icon>
                         <MenuFlyoutItem.KeyboardAccelerators>

@@ -265,6 +265,12 @@ namespace winrt::RadPad::implementation
                 }
                 e.Handled(true);
                 break;
+            case 'U':
+                // Ctrl+U lower case, Ctrl+Shift+U upper case (Edit > Change case), as in Visual Studio. RichEditBox's
+                // Ctrl+U (underline) is turned off.
+                ChangeCase(shift ? TextCase::Upper : TextCase::Lower);
+                e.Handled(true);
+                break;
             case VK_SPACE:
                 // Ctrl+Shift+Space would insert a non-breaking space, which looks like a space but isn't one.
                 e.Handled(shift);

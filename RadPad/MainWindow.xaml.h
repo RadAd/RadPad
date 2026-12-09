@@ -72,6 +72,9 @@ namespace winrt::RadPad::implementation
         std::wstring DisplayName() const;
     };
 
+    // Edit > Change case (ChangeCase, and ChangeTextCase in MainWindowHelpers.h).
+    enum class TextCase { Upper, Lower, Title };
+
     // The status bar's message for a tab whose file has gone (DeletedOnDisk).
     inline std::wstring DeletedMessage(std::shared_ptr<Document> const& doc)
     {
@@ -123,6 +126,9 @@ namespace winrt::RadPad::implementation
         void FindPrevious_Click(Sender const&, ClickArgs const&);
         void FindSelectedNext_Click(Sender const&, ClickArgs const&);
         void FindSelectedPrevious_Click(Sender const&, ClickArgs const&);
+        void UpperCase_Click(Sender const&, ClickArgs const&);
+        void LowerCase_Click(Sender const&, ClickArgs const&);
+        void TitleCase_Click(Sender const&, ClickArgs const&);
         void Replace_Click(Sender const&, ClickArgs const&);
         void ReplaceOne_Click(Sender const&, ClickArgs const&);
         void ReplaceAll_Click(Sender const&, ClickArgs const&);
@@ -313,6 +319,8 @@ namespace winrt::RadPad::implementation
         void ZoomBy(int step);
         void AddZoomAccelerators();
         void InsertText(Microsoft::UI::Xaml::Controls::RichEditBox const& editor, std::wstring_view text);
+        bool SelectWordAtCaret(Microsoft::UI::Xaml::Controls::RichEditBox const& editor);
+        void ChangeCase(TextCase to);
         fire_and_forget PasteAsync(std::weak_ptr<Document> weakDoc);
 
         // Find and replace

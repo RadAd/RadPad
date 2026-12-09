@@ -104,6 +104,52 @@ namespace winrt::RadPad::implementation
         }
     }
 
+    bool MainWindow::SelectWordAtCaret(RichEditBox const& editor)
+    {
+        // The letters, digits and _ either side of the caret. False, selecting nothing, if there are none.
+        std::wstring text = EditorText(editor);
+        size_t caret = std::min(static_cast<size_t>(std::max(SelectionStart(editor), 0)), text.size());
+        auto isWordChar = [](wchar_t c) { return iswalnum(c) || c == L'_'; };
+        size_t start = caret, end = caret;
+        while (start > 0 && isWordChar(text[start - 1]))
+        {
+            --start;
+        }
+        while (end < text.size() && isWordChar(text[end]))
+        {
+            ++end;
+        }
+        if (start == end)
+        {
+            return false;
+        }
+        Select(editor, static_cast<int>(start), static_cast<int>(end - start));
+        return true;
+    }
+
+    void MainWindow::ChangeCase(TextCase to)
+    {
+        // Edit > Change case (Ctrl+U lower case, Ctrl+Shift+U upper case): the selection, or the word at the caret.
+        // The changed text stays selected, so it can be changed again.
+        auto doc = CurrentDocument();
+        if (!doc || doc->Editor.IsReadOnly())
+        {
+            return;
+        }
+        auto editor = doc->Editor;
+        if (SelectionLength(editor) <= 0 && !SelectWordAtCaret(editor))
+        {
+            return;
+        }
+        std::wstring selected = SelectedText(editor);
+        std::wstring changed = ChangeTextCase(selected, to);
+        if (changed != selected)
+        {
+            // ITextRange::SetText leaves the range around the new text.
+            editor.Document().Selection().SetText(TextSetOptions::None, hstring{ changed });
+        }
+    }
+
     void MainWindow::InsertText(RichEditBox const& editor, std::wstring_view text)
     {
         // Replaces the selection and leaves the caret after the new text. Nothing for a read-only file.

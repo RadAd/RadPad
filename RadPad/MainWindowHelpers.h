@@ -151,6 +151,76 @@ namespace mainwindow
         return text;
     }
 
+    using winrt::RadPad::implementation::TextCase;
+
+    // The text in upper case, lower case, or title case: the first letter of each word capitalised and the rest in
+    // lower case. Uses the user's language's rules (Turkish dotted and dotless i, say). A word is letters and digits,
+    // so _ and - separate words (Snake_Case_Name, Foo-Bar) and a word starting with a digit keeps its letters small
+    // (3rd); Windows' own title case would give 3Rd. An apostrophe between letters is part of the word: the letter
+    // after it is capitalised as for a name (O'Brien, D'Arcy) unless it's a contraction ending (It's, Don't, You're,
+    // I'll, We've, I'm, He'd).
+    inline std::wstring ChangeTextCase(std::wstring const& text, TextCase to)
+    {
+        auto map = [](std::wstring const& s, DWORD flags)
+        {
+            int n = s.empty() ? 0 : LCMapStringEx(LOCALE_NAME_USER_DEFAULT, flags | LCMAP_LINGUISTIC_CASING, s.c_str(), static_cast<int>(s.size()), nullptr, 0, nullptr, nullptr, 0);
+            if (n <= 0)
+            {
+                return s;
+            }
+            std::wstring result(static_cast<size_t>(n), L'\0');
+            LCMapStringEx(LOCALE_NAME_USER_DEFAULT, flags | LCMAP_LINGUISTIC_CASING, s.c_str(), static_cast<int>(s.size()), result.data(), n, nullptr, nullptr, 0);
+            return result;
+        };
+        if (to == TextCase::Upper)
+        {
+            return map(text, LCMAP_UPPERCASE);
+        }
+        std::wstring lower = map(text, LCMAP_LOWERCASE);
+        if (to == TextCase::Lower)
+        {
+            return lower;
+        }
+        auto isApostrophe = [](wchar_t c) { return c == L'\'' || c == L'\x2019'; };
+        // Whether the letters from i to the end of the word are a contraction ending, such as the s of it's.
+        auto isContraction = [&](size_t i)
+        {
+            size_t end = i;
+            while (end < lower.size() && IsCharAlphaW(lower[end]))
+            {
+                ++end;
+            }
+            std::wstring_view ending{ lower.data() + i, end - i };
+            for (std::wstring_view suffix : { L"s", L"t", L"d", L"m", L"ll", L"re", L"ve" })
+            {
+                if (ending == suffix)
+                {
+                    return true;
+                }
+            }
+            return false;
+        };
+        std::wstring result;
+        bool inWord = false;
+        bool capitalizeNext = false; // after an apostrophe in a name, as in O'Brien
+        for (size_t i = 0; i < lower.size(); ++i)
+        {
+            wchar_t c = lower[i];
+            bool apostrophe = isApostrophe(c) && inWord && i > 0 && IsCharAlphaW(lower[i - 1]) && i + 1 < lower.size() && IsCharAlphaW(lower[i + 1]);
+            bool wordChar = IsCharAlphaNumericW(c) || apostrophe;
+            if (IsCharAlphaW(c) && (!inWord || capitalizeNext))
+            {
+                result += map(std::wstring(1, c), LCMAP_UPPERCASE);
+            }
+            else
+            {
+                result += c;
+            }
+            capitalizeNext = apostrophe && !isContraction(i + 1);
+            inWord = wordChar;
+        }
+        return result;
+    }
     // Regular expression search works on a copy of the editor text with '\n' line breaks (the editor
     // uses '\r'), so \n in a pattern matches a line break. The copy has the same length, so positions match.
     inline std::wstring ForRegex(std::wstring text)

@@ -16,6 +16,9 @@ namespace winrt::RadPad::implementation
     void MainWindow::FindPrevious_Click(IInspectable const&, RoutedEventArgs const&) { FindNext(false); }
     void MainWindow::FindSelectedNext_Click(IInspectable const&, RoutedEventArgs const&) { FindSelected(true); }
     void MainWindow::FindSelectedPrevious_Click(IInspectable const&, RoutedEventArgs const&) { FindSelected(false); }
+    void MainWindow::UpperCase_Click(IInspectable const&, RoutedEventArgs const&) { ChangeCase(TextCase::Upper); }
+    void MainWindow::LowerCase_Click(IInspectable const&, RoutedEventArgs const&) { ChangeCase(TextCase::Lower); }
+    void MainWindow::TitleCase_Click(IInspectable const&, RoutedEventArgs const&) { ChangeCase(TextCase::Title); }
     void MainWindow::ReplaceOne_Click(IInspectable const&, RoutedEventArgs const&) { ReplaceOne(); }
     void MainWindow::ReplaceAll_Click(IInspectable const&, RoutedEventArgs const&) { ReplaceAll(); }
     void MainWindow::GoTo_Click(IInspectable const&, RoutedEventArgs const&) { GoToLineAsync(); }
