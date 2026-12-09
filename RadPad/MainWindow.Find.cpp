@@ -365,8 +365,18 @@ namespace winrt::RadPad::implementation
         // Incremental search: each change to the search text finds it again from where the search started (see
         // m_incrementalStart), so typing more narrows the match and deleting goes back to an earlier one. Only for
         // typing in the box, not when Find or Ctrl+F3 fills it in.
+        if (FindBox().FocusState() != FocusState::Unfocused)
+        {
+            IncrementalSearch();
+        }
+    }
+
+    // With Incremental ticked, finds the search text again from where the search started, selecting the match
+    // without moving focus.
+    void MainWindow::IncrementalSearch()
+    {
         auto doc = CurrentDocument();
-        if (!doc || !IsChecked(IncrementalCheck()) || FindBox().FocusState() == FocusState::Unfocused)
+        if (!doc || !IsChecked(IncrementalCheck()))
         {
             return;
         }
@@ -379,6 +389,27 @@ namespace winrt::RadPad::implementation
         }
         Select(doc->Editor, start, 0); // so a match starting right there is found
         FindNext(true, true);
+    }
+
+    void MainWindow::FindPanel_PreviewKeyDown(IInspectable const&, KeyRoutedEventArgs const& e)
+    {
+        // Alt+C, Alt+R, Alt+W and Alt+I toggle the find options while focus is anywhere in the find panel.
+        if (!IsKeyDown(VK_MENU) || IsKeyDown(VK_CONTROL) || IsKeyDown(VK_SHIFT))
+        {
+            return;
+        }
+        CheckBox option{ nullptr };
+        switch (e.Key())
+        {
+        case VirtualKey::C: option = MatchCaseCheck(); break;
+        case VirtualKey::R: option = RegexCheck(); break;
+        case VirtualKey::W: option = WrapAroundCheck(); break;
+        case VirtualKey::I: option = IncrementalCheck(); break;
+        default: return;
+        }
+        option.IsChecked(!IsChecked(option));
+        FindOption_Click(option, RoutedEventArgs{});
+        e.Handled(true);
     }
 
     void MainWindow::ReplaceBox_KeyDown(IInspectable const&, KeyRoutedEventArgs const& e)

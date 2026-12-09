@@ -321,7 +321,7 @@
             </MenuBar>
 
             <!-- Find / replace panel -->
-            <StackPanel x:Name="FindPanel"
+            <StackPanel x:Name="FindPanel" PreviewKeyDown="FindPanel_PreviewKeyDown"
                         Grid.Row="1"
                         Visibility="Collapsed"
                         Padding="12,8"
@@ -342,12 +342,14 @@
                         <Button Click="FindNext_Click" ToolTipService.ToolTip="Find next (F3)" AutomationProperties.Name="Find next">
                             <FontIcon Glyph="&#xE74B;" FontSize="14" />
                         </Button>
-                        <CheckBox x:Name="MatchCaseCheck" Content="Match case" MinWidth="0" Margin="12,0,0,0" Click="FindOption_Click" />
+                        <CheckBox x:Name="MatchCaseCheck" Content="Match case" MinWidth="0" Margin="12,0,0,0" Click="FindOption_Click"
+                                  ToolTipService.ToolTip="Match case (Alt+C)" AutomationProperties.AcceleratorKey="Alt+C" />
                         <CheckBox x:Name="RegexCheck" Content="Regular expression" MinWidth="0" Click="FindOption_Click"
-                                  ToolTipService.ToolTip="JavaScript-style patterns. ^ and $ match at line starts and ends, \n matches a line break. In the replacement, $1 inserts a group and \n a line break." />
-                        <CheckBox x:Name="WrapAroundCheck" Content="Wrap around" MinWidth="0" IsChecked="True" Click="FindOption_Click" />
+                                  AutomationProperties.AcceleratorKey="Alt+R" ToolTipService.ToolTip="Regular expression (Alt+R): JavaScript-style patterns. ^ and $ match at line starts and ends, \n matches a line break. In the replacement, $1 inserts a group and \n a line break." />
+                        <CheckBox x:Name="WrapAroundCheck" Content="Wrap around" MinWidth="0" IsChecked="True" Click="FindOption_Click"
+                                  ToolTipService.ToolTip="Wrap around (Alt+W)" AutomationProperties.AcceleratorKey="Alt+W" />
                         <CheckBox x:Name="IncrementalCheck" Content="Incremental" MinWidth="0" Click="FindOption_Click"
-                                  ToolTipService.ToolTip="Find as you type, from where the search started. F3 and Enter go on to the next match." />
+                                  AutomationProperties.AcceleratorKey="Alt+I" ToolTipService.ToolTip="Incremental (Alt+I): find as you type, from where the search started. F3 and Enter go on to the next match." />
                     </StackPanel>
                     <Button Grid.Column="2" Click="CloseFind_Click" ToolTipService.ToolTip="Close (Esc)" AutomationProperties.Name="Close find">
                         <FontIcon Glyph="&#xE711;" FontSize="14" />
