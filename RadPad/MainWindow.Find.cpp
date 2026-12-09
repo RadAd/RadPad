@@ -46,6 +46,48 @@ namespace winrt::RadPad::implementation
         return false;
     }
 
+    void MainWindow::FindSelected(bool forward)
+    {
+        // Ctrl+F3 and Ctrl+Shift+F3: the selected text becomes the search text, and the next (or previous) match is
+        // found. With nothing selected, the word at the caret is used, and selected so the search starts after it.
+        auto doc = CurrentDocument();
+        if (!doc)
+        {
+            return;
+        }
+        std::wstring selected = SelectedText(doc->Editor);
+        if (selected.empty())
+        {
+            std::wstring text = EditorText(doc->Editor);
+            size_t caret = std::min(static_cast<size_t>(std::max(SelectionStart(doc->Editor), 0)), text.size());
+            auto isWordChar = [](wchar_t c) { return iswalnum(c) || c == L'_'; };
+            size_t start = caret, end = caret;
+            while (start > 0 && isWordChar(text[start - 1]))
+            {
+                --start;
+            }
+            while (end < text.size() && isWordChar(text[end]))
+            {
+                ++end;
+            }
+            if (start == end)
+            {
+                StatusMessageText().Text(L"Select the text to find");
+                return;
+            }
+            Select(doc->Editor, static_cast<int>(start), static_cast<int>(end - start));
+            selected = text.substr(start, end - start);
+        }
+        if (selected.find(L'\r') != std::wstring::npos)
+        {
+            StatusMessageText().Text(L"Can't search for text across lines: select part of one line");
+            return;
+        }
+        // With regular expressions on, escaped so the pattern finds this exact text.
+        FindBox().Text(IsChecked(RegexCheck()) ? EscapeRegex(selected) : selected);
+        FindNext(forward);
+    }
+
     bool MainWindow::FindNext(bool forward)
     {
         auto doc = CurrentDocument();

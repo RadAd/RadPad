@@ -14,6 +14,8 @@ namespace winrt::RadPad::implementation
     void MainWindow::CloseFind_Click(IInspectable const&, RoutedEventArgs const&) { HideFindPanel(); }
     void MainWindow::FindNext_Click(IInspectable const&, RoutedEventArgs const&) { FindNext(true); }
     void MainWindow::FindPrevious_Click(IInspectable const&, RoutedEventArgs const&) { FindNext(false); }
+    void MainWindow::FindSelectedNext_Click(IInspectable const&, RoutedEventArgs const&) { FindSelected(true); }
+    void MainWindow::FindSelectedPrevious_Click(IInspectable const&, RoutedEventArgs const&) { FindSelected(false); }
     void MainWindow::ReplaceOne_Click(IInspectable const&, RoutedEventArgs const&) { ReplaceOne(); }
     void MainWindow::ReplaceAll_Click(IInspectable const&, RoutedEventArgs const&) { ReplaceAll(); }
     void MainWindow::GoTo_Click(IInspectable const&, RoutedEventArgs const&) { GoToLineAsync(); }

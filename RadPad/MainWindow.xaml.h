@@ -121,6 +121,8 @@ namespace winrt::RadPad::implementation
         void Find_Click(Sender const&, ClickArgs const&);
         void FindNext_Click(Sender const&, ClickArgs const&);
         void FindPrevious_Click(Sender const&, ClickArgs const&);
+        void FindSelectedNext_Click(Sender const&, ClickArgs const&);
+        void FindSelectedPrevious_Click(Sender const&, ClickArgs const&);
         void Replace_Click(Sender const&, ClickArgs const&);
         void ReplaceOne_Click(Sender const&, ClickArgs const&);
         void ReplaceAll_Click(Sender const&, ClickArgs const&);
@@ -317,6 +319,7 @@ namespace winrt::RadPad::implementation
         void ShowFindPanel(bool showReplace);
         void HideFindPanel();
         bool FindNext(bool forward);
+        void FindSelected(bool forward);
         std::optional<std::wregex> FindPattern();
         void ReplaceOne();
         void ReplaceAll();
