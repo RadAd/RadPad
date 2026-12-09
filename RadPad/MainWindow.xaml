@@ -334,7 +334,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBox x:Name="FindBox" PlaceholderText="Find" KeyDown="FindBox_KeyDown" />
+                    <TextBox x:Name="FindBox" PlaceholderText="Find" KeyDown="FindBox_KeyDown" TextChanged="FindBox_TextChanged" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                         <Button Click="FindPrevious_Click" ToolTipService.ToolTip="Find previous (Shift+F3)" AutomationProperties.Name="Find previous">
                             <FontIcon Glyph="&#xE74A;" FontSize="14" />
@@ -346,6 +346,8 @@
                         <CheckBox x:Name="RegexCheck" Content="Regular expression" MinWidth="0"
                                   ToolTipService.ToolTip="JavaScript-style patterns. ^ and $ match at line starts and ends, \n matches a line break. In the replacement, $1 inserts a group and \n a line break." />
                         <CheckBox x:Name="WrapAroundCheck" Content="Wrap around" MinWidth="0" IsChecked="True" />
+                        <CheckBox x:Name="IncrementalCheck" Content="Incremental" MinWidth="0"
+                                  ToolTipService.ToolTip="Find as you type, from where the search started. F3 and Enter go on to the next match." />
                     </StackPanel>
                     <Button Grid.Column="2" Click="CloseFind_Click" ToolTipService.ToolTip="Close (Esc)" AutomationProperties.Name="Close find">
                         <FontIcon Glyph="&#xE711;" FontSize="14" />

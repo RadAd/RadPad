@@ -12,6 +12,7 @@ namespace winrt::RadPad::implementation
 
         if (auto doc = CurrentDocument())
         {
+            m_incrementalStart = SelectionStart(doc->Editor); // incremental search finds from here
             std::wstring selected = SelectedText(doc->Editor);
             if (!selected.empty() && std::wstring_view{ selected }.find(L'\r') == std::wstring_view::npos)
             {
@@ -75,8 +76,10 @@ namespace winrt::RadPad::implementation
         FindNext(forward);
     }
 
-    bool MainWindow::FindNext(bool forward)
+    bool MainWindow::FindNext(bool forward, bool incremental)
     {
+        // incremental: from FindBox_TextChanged, as the search text is typed. The match is selected without moving
+        // focus from the find box, and doesn't become where the next incremental search starts.
         auto doc = CurrentDocument();
         if (!doc)
         {
@@ -180,6 +183,12 @@ namespace winrt::RadPad::implementation
         }
 
         StatusMessageText().Text(L"");
+        if (incremental)
+        {
+            SelectAndReveal(doc->Editor, doc->ScrollViewer, static_cast<int>(pos), static_cast<int>(matchLength));
+            return true;
+        }
+        m_incrementalStart = static_cast<int>(pos); // typing more in the find box carries on from this match
         bool returnFocusToFindBox = IsFocusWithin(FindPanel());
         SelectAndReveal(doc->Editor, doc->ScrollViewer, static_cast<int>(pos), static_cast<int>(matchLength));
         doc->Editor.Focus(FocusState::Programmatic);
@@ -349,6 +358,27 @@ namespace winrt::RadPad::implementation
             FindNext(!IsKeyDown(VK_SHIFT));
             e.Handled(true);
         }
+    }
+
+    void MainWindow::FindBox_TextChanged(IInspectable const&, TextChangedEventArgs const&)
+    {
+        // Incremental search: each change to the search text finds it again from where the search started (see
+        // m_incrementalStart), so typing more narrows the match and deleting goes back to an earlier one. Only for
+        // typing in the box, not when Find or Ctrl+F3 fills it in.
+        auto doc = CurrentDocument();
+        if (!doc || !IsChecked(IncrementalCheck()) || FindBox().FocusState() == FocusState::Unfocused)
+        {
+            return;
+        }
+        int start = std::clamp(m_incrementalStart, 0, static_cast<int>(EditorText(doc->Editor).size()));
+        if (FindBox().Text().empty())
+        {
+            SelectAndReveal(doc->Editor, doc->ScrollViewer, start, 0); // back where the search started
+            StatusMessageText().Text(L"");
+            return;
+        }
+        Select(doc->Editor, start, 0); // so a match starting right there is found
+        FindNext(true, true);
     }
 
     void MainWindow::ReplaceBox_KeyDown(IInspectable const&, KeyRoutedEventArgs const& e)

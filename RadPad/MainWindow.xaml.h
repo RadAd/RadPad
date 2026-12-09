@@ -100,6 +100,7 @@ namespace winrt::RadPad::implementation
         void Tabs_TabStripDragOver(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::DragEventArgs const& e);
         fire_and_forget Tabs_TabStripDrop(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::DragEventArgs e);
         void FindBox_KeyDown(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& e);
+        void FindBox_TextChanged(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::Controls::TextChangedEventArgs const& e);
         void ReplaceBox_KeyDown(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& e);
         void TabMenu_Opening(Windows::Foundation::IInspectable const& sender, Windows::Foundation::IInspectable const& e);
 
@@ -326,7 +327,8 @@ namespace winrt::RadPad::implementation
         // Find and replace
         void ShowFindPanel(bool showReplace);
         void HideFindPanel();
-        bool FindNext(bool forward);
+        bool FindNext(bool forward, bool incremental = false);
+        int m_incrementalStart{ 0 }; // where incremental search finds from: the caret when Find opened, or the last match found with F3
         void FindSelected(bool forward);
         std::optional<std::wregex> FindPattern();
         void ReplaceOne();
