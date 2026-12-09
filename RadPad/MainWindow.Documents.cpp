@@ -182,8 +182,8 @@ namespace winrt::RadPad::implementation
                 return;
             }
             // Enter starts the new line with the current line's indentation. Shift+Enter too, which would
-            // otherwise insert a line break that isn't a new line.
-            if (key == VK_RETURN && !ctrl && !alt && d && !d->Editor.IsReadOnly())
+            // otherwise insert a line break that isn't a new line, and Ctrl+Enter, which would skip the indentation.
+            if (key == VK_RETURN && !alt && d && !d->Editor.IsReadOnly())
             {
                 InsertNewLine(d->Editor);
                 e.Handled(true);
@@ -219,6 +219,14 @@ namespace winrt::RadPad::implementation
                 e.Handled(true);
                 return;
             }
+            // RichEditBox shortcuts with Alt that don't apply to plain text: Alt+A (all caps), Alt+L (list), Alt+=
+            // (superscript), Alt+, and Alt+. (font size), and Alt+X (a character to and from its hex code). Not with
+            // Ctrl, as Ctrl+Alt is AltGr, which types characters on many keyboards.
+            if (alt && !ctrl && (key == 'A' || key == 'L' || key == 'X' || key == VK_OEM_PLUS || key == VK_OEM_COMMA || key == VK_OEM_PERIOD))
+            {
+                e.Handled(true);
+                return;
+            }
             if (!ctrl || alt)
             {
                 return;
@@ -245,6 +253,20 @@ namespace winrt::RadPad::implementation
                 break;
             case 'A':
                 // Ctrl+Shift+A is all caps; Ctrl+A (select all) is left alone.
+                e.Handled(shift);
+                break;
+            case 'I':
+                // Ctrl+I inserts a tab character, even when Tab inserts spaces: for files that need real tabs, such
+                // as makefiles. Done here so RichEditBox's own handling (italic, or the tab control character)
+                // doesn't apply. Ctrl+Shift+I does nothing.
+                if (!shift && d && !d->Editor.IsReadOnly())
+                {
+                    InsertText(d->Editor, L"\t");
+                }
+                e.Handled(true);
+                break;
+            case VK_SPACE:
+                // Ctrl+Shift+Space would insert a non-breaking space, which looks like a space but isn't one.
                 e.Handled(shift);
                 break;
             case VK_OEM_PLUS: case VK_ADD:
