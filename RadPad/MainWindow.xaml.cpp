@@ -19,7 +19,6 @@ namespace winrt::RadPad::implementation
 
         auto appWindow = AppWindow();
         auto titleBar = appWindow.TitleBar();
-        titleBar.PreferredHeightOption(TitleBarHeightOption::Tall);
         titleBar.ButtonBackgroundColor(Colors::Transparent());
         titleBar.ButtonInactiveBackgroundColor(Colors::Transparent());
 
