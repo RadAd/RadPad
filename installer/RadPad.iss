@@ -10,7 +10,7 @@
 ;   /DRuntimeRelease=2.7.0  /DRuntimeMajorMinor=2.7  /DRuntimePackage=Microsoft.WindowsAppRuntime.2  /DRuntimeMinVersion=2.7.0.0
 ; RuntimeRelease and RuntimeMajorMinor pick Microsoft's runtime installer to download; RuntimePackage is the runtime's
 ; framework package, and RuntimeMinVersion the oldest version of it that will do.
-; That makes RadPad-<platform>-framework-setup.exe, for the build that uses the shared Windows App Runtime rather
+; That makes RadPad-<platform>-setup.exe, for the build that uses the shared Windows App Runtime rather
 ; than carrying its own copy. It installs that runtime too if the PC doesn't have it (see [Code] at the end).
 ;
 ; It can also be built by hand with ISCC.exe, after a Release build, for example from the repository root:
@@ -44,9 +44,9 @@
 #endif
 ; Recorded in the registry, so installing the other variant can uninstall this one first (see [Code]).
 #ifdef Framework
-  #define Variant "framework"
+  #define Variant "shared"
 #else
-  #define Variant "self-contained"
+  #define Variant "full"
 #endif
 
 [Setup]
@@ -70,9 +70,9 @@ DefaultDirName={autopf}\RadPad
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
 #ifdef Framework
-OutputBaseFilename=RadPad-{#Platform}-framework-setup
-#else
 OutputBaseFilename=RadPad-{#Platform}-setup
+#else
+OutputBaseFilename=RadPad-{#Platform}-full-setup
 #endif
 SetupIconFile=..\RadPad\RadPad.ico
 UninstallDisplayIcon={app}\RadPad.exe
@@ -332,20 +332,24 @@ begin
 end;
 #endif
 
-// Installing over the other variant (self-contained or framework) uninstalls that first, so none of its files
-// are left behind, such as the self-contained version's copy of the Windows App SDK runtime.
+// Installing over the other variant (full or shared) uninstalls that first, so none of its files are left
+// behind, such as the full version's copy of the Windows App SDK runtime.
 
-// The installed variant. Installers before this one didn't record it, but only the self-contained version has
-// the runtime's files.
+// The installed variant. Older installers recorded 'self-contained' or 'framework' instead, and the first ones
+// didn't record it at all, but only the full version has the runtime's files.
 function InstalledVariant(InstallLocation: String): String;
 begin
   if not RegQueryStringValue(HKA, 'Software\RadPad', 'InstalledVariant', Result) then
   begin
     if FileExists(AddBackslash(InstallLocation) + 'Microsoft.UI.Xaml.dll') then
-      Result := 'self-contained'
+      Result := 'full'
     else
-      Result := 'framework';
-  end;
+      Result := 'shared';
+  end
+  else if CompareText(Result, 'self-contained') = 0 then
+    Result := 'full'
+  else if CompareText(Result, 'framework') = 0 then
+    Result := 'shared';
 end;
 
 procedure UninstallOtherVariant();

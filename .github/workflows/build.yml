@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: [x64, ARM64]
-        # Release is self-contained; ReleaseShared needs the Windows App Runtime installed (-framework zip).
+        # Release is self-contained (the -full zip and installer); ReleaseShared needs the Windows App Runtime installed.
         configuration: [Release, ReleaseShared]
     steps:
       - uses: actions/checkout@v6
@@ -47,18 +47,18 @@ jobs:
           }
 
       # Each file is uploaded as-is (archive: false), so downloading an artifact gives the file itself rather
-      # than a zip inside a zip. The artifact is named after the file, e.g. RadPad-x64-framework.zip.
+      # than a zip inside a zip. The artifact is named after the file, e.g. RadPad-x64-full.zip.
       - name: Upload zip
         uses: actions/upload-artifact@v7
         with:
-          path: dist/RadPad-${{ matrix.platform }}${{ matrix.configuration == 'ReleaseShared' && '-framework' || '' }}.zip
+          path: dist/RadPad-${{ matrix.platform }}${{ matrix.configuration == 'Release' && '-full' || '' }}.zip
           archive: false
           if-no-files-found: error
 
       - name: Upload installer
         uses: actions/upload-artifact@v7
         with:
-          path: dist/RadPad-${{ matrix.platform }}${{ matrix.configuration == 'ReleaseShared' && '-framework' || '' }}-setup.exe
+          path: dist/RadPad-${{ matrix.platform }}${{ matrix.configuration == 'Release' && '-full' || '' }}-setup.exe
           archive: false
           if-no-files-found: error
 

@@ -374,16 +374,16 @@
   </Target>
 
   <!--
-    After a Release build, zip the app for distribution as dist\RadPad-<platform>.zip, containing a
+    After a Release build, zip the app for distribution as dist\RadPad-<platform>-full.zip, containing a
     RadPad folder with just the files needed to run it (see PackageExclude below).
-    A ReleaseShared build makes dist\RadPad-<platform>-framework.zip, which needs the Windows App Runtime.
+    A ReleaseShared build makes dist\RadPad-<platform>.zip, which needs the Windows App Runtime.
     Set CreateZipPackage=false to skip this step.
   -->
   <PropertyGroup>
     <CreateZipPackage Condition="'$(CreateZipPackage)' == '' and '$(Configuration)' != 'Debug'">true</CreateZipPackage>
     <ZipPackageDir>$(MSBuildProjectDirectory)\..\dist\</ZipPackageDir>
-    <ZipPackagePath>$(ZipPackageDir)$(ProjectName)-$(Platform).zip</ZipPackagePath>
-    <ZipPackagePath Condition="'$(WindowsAppSDKSelfContained)' != 'true'">$(ZipPackageDir)$(ProjectName)-$(Platform)-framework.zip</ZipPackagePath>
+    <ZipPackagePath>$(ZipPackageDir)$(ProjectName)-$(Platform)-full.zip</ZipPackagePath>
+    <ZipPackagePath Condition="'$(WindowsAppSDKSelfContained)' != 'true'">$(ZipPackageDir)$(ProjectName)-$(Platform).zip</ZipPackagePath>
     <!-- The files the zip, the installer and the MSIX are made from: <PackageStagingRoot>RadPad\, such as dist\package\x64Release\RadPad\. -->
     <PackageStagingRoot>$(ZipPackageDir)package\$(Platform)$(Configuration)\</PackageStagingRoot>
     <PackageStagingDir>$(PackageStagingRoot)$(ProjectName)\</PackageStagingDir>
@@ -433,10 +433,10 @@
     <Message Importance="high" Text="$(ProjectName) -> $([System.IO.Path]::GetFullPath('$(ZipPackagePath)'))" />
   </Target>
   <!--
-    After a Release build, also build an installer, dist\RadPad-<platform>-setup.exe, with Inno Setup
+    After a Release build, also build an installer, dist\RadPad-<platform>-full-setup.exe, with Inno Setup
     (installer\RadPad.iss), if Inno Setup 6.3 or later is installed. It installs the same files as the zip has. Set
     InnoSetupCompiler to ISCC.exe's path if it's somewhere else, or CreateInstaller=false to skip this step. The
-    installer takes its version from RadPad.exe's version resource (from Version.h). A ReleaseShared build makes dist\RadPad-<platform>-framework-setup.exe, which
+    installer takes its version from RadPad.exe's version resource (from Version.h). A ReleaseShared build makes dist\RadPad-<platform>-setup.exe, which
     installs the version that uses the shared Windows App Runtime.
   -->
   <PropertyGroup>
@@ -461,8 +461,8 @@
     <!-- The oldest version of that package that will do, such as 2.7.0.0. -->
     <WindowsAppRuntimeMinVersion>$([System.Text.RegularExpressions.Regex]::Match($(_WindowsAppSdkVersionInfo), 'WINDOWSAPPSDK_RUNTIME_VERSION_DOTQUADSTRING\s+"([^"]+)"').Groups[1].Value)</WindowsAppRuntimeMinVersion>
     <InstallerFrameworkArgument Condition="'$(WindowsAppSDKSelfContained)' != 'true'">/DFramework=1 /DRuntimeRelease=$(WindowsAppRuntimeRelease) /DRuntimeMajorMinor=$(WindowsAppRuntimeMajorMinor) /DRuntimePackage=$(WindowsAppRuntimePackage) /DRuntimeMinVersion=$(WindowsAppRuntimeMinVersion)</InstallerFrameworkArgument>
-    <InstallerName>$(ProjectName)-$(Platform)-setup.exe</InstallerName>
-    <InstallerName Condition="'$(WindowsAppSDKSelfContained)' != 'true'">$(ProjectName)-$(Platform)-framework-setup.exe</InstallerName>
+    <InstallerName>$(ProjectName)-$(Platform)-full-setup.exe</InstallerName>
+    <InstallerName Condition="'$(WindowsAppSDKSelfContained)' != 'true'">$(ProjectName)-$(Platform)-setup.exe</InstallerName>
     <InnoSetupCompiler Condition="'$(InnoSetupCompiler)' == '' and Exists('$(MSBuildProgramFiles32)\Inno Setup 6\ISCC.exe')">$(MSBuildProgramFiles32)\Inno Setup 6\ISCC.exe</InnoSetupCompiler>
     <InnoSetupCompiler Condition="'$(InnoSetupCompiler)' == '' and Exists('$(ProgramW6432)\Inno Setup 6\ISCC.exe')">$(ProgramW6432)\Inno Setup 6\ISCC.exe</InnoSetupCompiler>
     <InnoSetupCompiler Condition="'$(InnoSetupCompiler)' == '' and Exists('$(LOCALAPPDATA)\Programs\Inno Setup 6\ISCC.exe')">$(LOCALAPPDATA)\Programs\Inno Setup 6\ISCC.exe</InnoSetupCompiler>
