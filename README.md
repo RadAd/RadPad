@@ -5,7 +5,7 @@
 ![GitHub Downloads](https://img.shields.io/github/downloads/RadAd/RadPad/total)
 ![GitHub Commits Since Latest](https://img.shields.io/github/commits-since/RadAd/RadPad/latest)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?logo=windows&logoColor=white)
-![Architectures](https://img.shields.io/badge/arch-x64%20%7C%20x86%20%7C%20ARM64-555555)
+![Architectures](https://img.shields.io/badge/arch-x64%20%7C%20x86%20%7C%20ARM64-2F5C8F)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)
 ![WinUI 3](https://img.shields.io/badge/WinUI%203-Windows%20App%20SDK%202.7-5B7CFA)
 
