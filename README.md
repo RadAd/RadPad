@@ -2,6 +2,7 @@
 
 [![Build](https://github.com/RadAd/RadPad/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/RadAd/RadPad/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/RadAd/RadPad)](https://github.com/RadAd/RadPad/releases/latest)
+![GitHub Downloads](https://img.shields.io/github/downloads/RadAd/RadPad/total)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?logo=windows&logoColor=white)
 ![Architectures](https://img.shields.io/badge/arch-x64%20%7C%20x86%20%7C%20ARM64-555555)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)
