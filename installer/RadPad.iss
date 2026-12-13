@@ -167,7 +167,7 @@ Root: HKA; Subkey: "Software\Classes\RadPad.Document\DefaultIcon"; ValueType: st
 Root: HKA; Subkey: "Software\Classes\RadPad.Document\shell\open\command"; ValueType: string; ValueData: """{app}\RadPad.exe"" ""%1"""; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\Applications\RadPad.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "RadPad"; Flags: uninsdeletekey; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\Applications\RadPad.exe\shell\open\command"; ValueType: string; ValueData: """{app}\RadPad.exe"" ""%1"""; Tasks: openwith
-#define Extensions "txt log md markdown text bat c c++ cc cfg cjs cmd conf config cpp cs csproj css csx cts cxx editorconfig filters gitconfig go h hh hpp htm html hxx idl inf ini inl ipp ixx java js json jsonc jsx less lua manifest mjs mts nuspec plist properties props ps1 psd1 psm1 py pyi pyw rc rc2 reg resx rs scss sql svg targets ts tsx vbproj vcxproj webmanifest xaml xhtml xml xsd xsl xslt"
+#define Extensions "txt log md markdown text c c++ cc cfg cjs conf config cpp cs csproj css csx cts cxx editorconfig filters gitconfig go h hh hpp htm html hxx idl inf ini inl ipp ixx java json jsonc jsx less lua manifest mjs mts nuspec plist properties props ps1 psd1 psm1 py pyi pyw rc rc2 resx rs scss sql svg targets ts tsx vbproj vcxproj webmanifest xaml xhtml xml xsd xsl xslt"
 ; One pair of entries per extension. Rest (the extensions not done yet) is advanced in the #for itself, as a
 ; #define inside the #sub would make a new variable there and leave the loop's unchanged.
 #define Rest
@@ -177,6 +177,17 @@ Root: HKA; Subkey: "Software\Classes\.{#Ext}\OpenWithProgids"; ValueType: string
 Root: HKA; Subkey: "Software\Classes\Applications\RadPad.exe\SupportedTypes"; ValueType: string; ValueName: ".{#Ext}"; ValueData: ""; Tasks: openwith
 #endsub
 #for {Rest = Extensions + " "; Len(Rest) > 0; Rest = Copy(Rest, Pos(" ", Rest) + 1, Len(Rest))} AddExtension
+; Types that run when double-clicked (batch files, .reg, .js) aren't in the list: with RadPad among their "Open with"
+; programs, double-clicking one asks which program to use instead of running it. Remove the entries an earlier
+; version added.
+Root: HKA; Subkey: "Software\Classes\.bat\OpenWithProgids"; ValueType: none; ValueName: "RadPad.Document"; Flags: deletevalue
+Root: HKA; Subkey: "Software\Classes\.cmd\OpenWithProgids"; ValueType: none; ValueName: "RadPad.Document"; Flags: deletevalue
+Root: HKA; Subkey: "Software\Classes\.reg\OpenWithProgids"; ValueType: none; ValueName: "RadPad.Document"; Flags: deletevalue
+Root: HKA; Subkey: "Software\Classes\.js\OpenWithProgids"; ValueType: none; ValueName: "RadPad.Document"; Flags: deletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\RadPad.exe\SupportedTypes"; ValueType: none; ValueName: ".bat"; Flags: deletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\RadPad.exe\SupportedTypes"; ValueType: none; ValueName: ".cmd"; Flags: deletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\RadPad.exe\SupportedTypes"; ValueType: none; ValueName: ".reg"; Flags: deletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\RadPad.exe\SupportedTypes"; ValueType: none; ValueName: ".js"; Flags: deletevalue
 ; "Edit with RadPad" for any file. On Windows 11 it's under "Show more options".
 Root: HKA; Subkey: "Software\Classes\*\shell\RadPad"; ValueType: string; ValueData: "Edit with RadPad"; Flags: uninsdeletekey; Tasks: contextmenu
 Root: HKA; Subkey: "Software\Classes\*\shell\RadPad"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\RadPad.exe,0"; Tasks: contextmenu
