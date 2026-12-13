@@ -631,6 +631,70 @@ namespace mainwindow
     }
 
     // Line and column (both 1-based) of a character index. Editor text uses '\r' for every line break.
+    // Control characters other than tab and the line breaks: C0, DEL and C1.
+    inline bool IsControlCharacter(wchar_t c)
+    {
+        return (c < 0x20 && c != L'\t' && c != L'\r' && c != L'\n') || (c >= 0x7F && c <= 0x9F);
+    }
+
+    // The short name of a character that shows as nothing (or as an empty box) in the editor, or that looks like
+    // an ordinary space but isn't one: control characters, invisible formatting characters and non-breaking
+    // spaces. Empty for any other character. (View > Show invisible characters marks them; see
+    // DrawInvisibleCharacters.)
+    inline std::wstring_view InvisibleCharacterName(wchar_t c)
+    {
+        static constexpr std::wstring_view c0[] = {
+            L"NUL", L"SOH", L"STX", L"ETX", L"EOT", L"ENQ", L"ACK", L"BEL", L"BS", L"HT", L"LF", L"VT", L"FF", L"CR", L"SO", L"SI",
+            L"DLE", L"DC1", L"DC2", L"DC3", L"DC4", L"NAK", L"SYN", L"ETB", L"CAN", L"EM", L"SUB", L"ESC", L"FS", L"GS", L"RS", L"US" };
+        if (c < 0x20)
+        {
+            return IsControlCharacter(c) ? c0[c] : std::wstring_view{};
+        }
+        if (c == 0x7F)
+        {
+            return L"DEL";
+        }
+        if (c >= 0x80 && c <= 0x9F)
+        {
+            return L"control";
+        }
+        switch (c)
+        {
+        case 0x00A0: return L"NBSP";
+        case 0x00AD: return L"SHY";
+        case 0x034F: return L"CGJ";
+        case 0x061C: return L"ALM";
+        case 0x115F: case 0x1160: case 0x3164: case 0xFFA0: return L"Hangul filler";
+        case 0x180E: return L"MVS";
+        case 0x2007: return L"FIGSP";
+        case 0x200B: return L"ZWSP";
+        case 0x200C: return L"ZWNJ";
+        case 0x200D: return L"ZWJ";
+        case 0x200E: return L"LRM";
+        case 0x200F: return L"RLM";
+        case 0x2028: return L"LSEP";
+        case 0x2029: return L"PSEP";
+        case 0x202A: return L"LRE";
+        case 0x202B: return L"RLE";
+        case 0x202C: return L"PDF";
+        case 0x202D: return L"LRO";
+        case 0x202E: return L"RLO";
+        case 0x202F: return L"NNBSP";
+        case 0x2060: return L"WJ";
+        case 0x2061: case 0x2062: case 0x2063: case 0x2064: return L"invisible operator";
+        case 0x2066: return L"LRI";
+        case 0x2067: return L"RLI";
+        case 0x2068: return L"FSI";
+        case 0x2069: return L"PDI";
+        case 0x206A: case 0x206B: case 0x206C: case 0x206D: case 0x206E: case 0x206F: return L"format";
+        case 0xFEFF: return L"ZWNBSP (BOM)";
+        case 0xFFF9: return L"IAA";
+        case 0xFFFA: return L"IAS";
+        case 0xFFFB: return L"IAT";
+        default: return {};
+        }
+    }
+
     inline std::pair<int, int> LineColumnAt(std::wstring_view text, int index)
     {
         int line = 1;

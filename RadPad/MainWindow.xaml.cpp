@@ -99,6 +99,7 @@ namespace winrt::RadPad::implementation
         UpdateFontMetrics();
         OnRecentFilesChanged();
         StatusBarItem().IsChecked(m_statusBarVisible);
+        InvisibleCharactersItem().IsChecked(m_showInvisibleCharacters);
         StatusBar().Visibility(m_statusBarVisible ? Visibility::Visible : Visibility::Collapsed);
         MatchCaseCheck().IsChecked(m_findMatchCase);
         RegexCheck().IsChecked(m_findRegex);
@@ -387,8 +388,13 @@ namespace winrt::RadPad::implementation
         }
 
         auto text = EditorText(doc->Editor);
-        auto [line, column] = LineColumnAt(text, SelectionStart(doc->Editor));
-        CaretPositionText().Text(std::format(L"Ln {}, Col {}", line, column));
+        int caret = SelectionStart(doc->Editor);
+        auto [line, column] = LineColumnAt(text, caret);
+        // Names a character after the caret that can't be seen, so it can be told apart from others like it.
+        auto invisible = caret >= 0 && caret < static_cast<int>(text.size()) ? InvisibleCharacterName(text[caret]) : std::wstring_view{};
+        CaretPositionText().Text(invisible.empty()
+            ? std::format(L"Ln {}, Col {}", line, column)
+            : std::format(L"Ln {}, Col {} \x00B7 U+{:04X} {}", line, column, static_cast<unsigned>(text[caret]), invisible));
 
         // A selection can include the final paragraph mark, which isn't part of the text.
         size_t selected = std::min(static_cast<size_t>(std::max(SelectionLength(doc->Editor), 0)), text.size());
@@ -585,6 +591,7 @@ namespace winrt::RadPad::implementation
         m_defaultEol = static_cast<LineEnding>(std::clamp(static_cast<int>(GetPrivateProfileIntW(L"Editor", L"LineEnding", 0, path.c_str())), 0, 2));
         m_statusBarVisible = GetPrivateProfileIntW(L"View", L"StatusBar", 1, path.c_str()) != 0;
         m_defaults.ShowWhitespace = GetPrivateProfileIntW(L"View", L"ShowWhitespace", 0, path.c_str()) != 0;
+        m_showInvisibleCharacters = GetPrivateProfileIntW(L"View", L"ShowInvisibleCharacters", 1, path.c_str()) != 0;
         m_defaults.HighlightTrailingWhitespace = GetPrivateProfileIntW(L"View", L"HighlightTrailingWhitespace", 1, path.c_str()) != 0;
         m_defaults.RainbowBrackets = GetPrivateProfileIntW(L"View", L"RainbowBrackets", 1, path.c_str()) != 0;
         m_outputPanelVisible = GetPrivateProfileIntW(L"View", L"OutputPanel", 0, path.c_str()) != 0;
@@ -623,6 +630,7 @@ namespace winrt::RadPad::implementation
             { L"Editor", L"LineEnding", number(m_defaultEol) },
             { L"View", L"StatusBar", flag(m_statusBarVisible) },
             { L"View", L"ShowWhitespace", flag(m_defaults.ShowWhitespace) },
+            { L"View", L"ShowInvisibleCharacters", flag(m_showInvisibleCharacters) },
             { L"View", L"HighlightTrailingWhitespace", flag(m_defaults.HighlightTrailingWhitespace) },
             { L"View", L"RainbowBrackets", flag(m_defaults.RainbowBrackets) },
             { L"View", L"OutputPanel", flag(m_outputPanelVisible) },

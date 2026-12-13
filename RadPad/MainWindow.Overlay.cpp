@@ -1,9 +1,40 @@
 #include "pch.h"
 #include "MainWindowHelpers.h"
 
-// The overlay drawn over the editor: find matches, visible whitespace, trailing whitespace and wrap markers.
+// The overlay drawn over the editor: find matches, visible whitespace, trailing whitespace, invisible characters and wrap markers.
 namespace winrt::RadPad::implementation
 {
+    namespace
+    {
+        // The text on screen, as [start, end): from the first row in view to the end of the last (see
+        // FirstVisibleRow). Empty if RichEdit can't say where the rows are.
+        std::optional<std::pair<int, int>> VisibleText(RichEditTextDocument const& document, int length, ScrollViewer const& viewer, double height)
+        {
+            auto row = FirstVisibleRow(document, length, viewer);
+            if (!row)
+            {
+                return std::nullopt;
+            }
+            int start = row.StartPosition();
+            int end = start;
+            for (int count = 0; count < 1000; ++count)
+            {
+                if (CharRectInView(document, row.StartPosition(), length, viewer).Y >= height)
+                {
+                    break;
+                }
+                row.Expand(TextRangeUnit::Line);
+                end = row.EndPosition();
+                if (end <= row.StartPosition() || end >= length)
+                {
+                    break;
+                }
+                row.SetRange(end, end);
+            }
+            return std::pair{ start, std::min(end, length) };
+        }
+    }
+
     void MainWindow::UpdateWhitespaceAvailability()
     {
         // Markers are placed by column, which needs a monospaced font and unwrapped lines (in the current tab).
@@ -41,6 +72,10 @@ namespace winrt::RadPad::implementation
         if (doc->Settings.HighlightTrailingWhitespace)
         {
             DrawTrailingWhitespace(doc, presenter); // before the markers, so they're drawn over it
+        }
+        if (m_showInvisibleCharacters)
+        {
+            DrawInvisibleCharacters(doc, presenter);
         }
         if (doc->Settings.WordWrap)
         {
@@ -335,29 +370,12 @@ namespace winrt::RadPad::implementation
         }
         try
         {
-            // The text on screen: from the first row in view to the end of the last (see FirstVisibleRow).
-            auto row = FirstVisibleRow(document, length, viewer);
-            if (!row)
+            auto visible = VisibleText(document, length, viewer, presenter.ActualHeight());
+            if (!visible)
             {
                 return;
             }
-            double height = presenter.ActualHeight();
-            int visibleStart = row.StartPosition();
-            int visibleEnd = visibleStart;
-            for (int count = 0; count < 1000; ++count)
-            {
-                if (CharRectInView(document, row.StartPosition(), length, viewer).Y >= height)
-                {
-                    break;
-                }
-                row.Expand(TextRangeUnit::Line);
-                visibleEnd = row.EndPosition();
-                if (visibleEnd <= row.StartPosition() || visibleEnd >= length)
-                {
-                    break;
-                }
-                row.SetRange(visibleEnd, visibleEnd);
-            }
+            auto [visibleStart, visibleEnd] = *visible;
 
             auto origin = presenter.TransformToVisual(overlay).TransformPoint({ 0, 0 });
             GeometryGroup shapes;
@@ -412,6 +430,113 @@ namespace winrt::RadPad::implementation
             path.Data(shapes);
             path.Fill(SolidColorBrush{ Windows::UI::Color{ 0x60, 0xF0, 0xC0, 0x20 } }); // translucent amber, for light and dark themes
             overlay.Children().Append(path);
+        }
+        catch (hresult_error const&)
+        {
+            // A convenience; leave it off if RichEdit can't report positions.
+        }
+    }
+
+    void MainWindow::DrawInvisibleCharacters(std::shared_ptr<Document> const& doc, ScrollContentPresenter const& presenter)
+    {
+        // Marks characters on screen that would otherwise show as nothing, or as an empty box, or as an ordinary
+        // space (see InvisibleCharacterName). Each is placed where RichEdit puts it, so this works with any font
+        // and with word wrap:
+        //  - a control character with room for it is a filled box with its Unicode control picture (U+241B for ESC);
+        //  - anything else with room for it (a non-breaking space, say) is an outlined box;
+        //  - a character with no width (a zero-width space, a direction mark) is a thin bar between its neighbours.
+        // The status bar names the character after the caret (UpdateCaretPosition).
+        auto text = EditorText(doc->Editor);
+        if (std::none_of(text.begin(), text.end(), [](wchar_t c) { return !InvisibleCharacterName(c).empty(); }))
+        {
+            return; // the usual case, without asking RichEdit about rows
+        }
+        auto overlay = EditorOverlay();
+        auto viewer = doc->ScrollViewer;
+        auto document = doc->Editor.Document();
+        auto length = static_cast<int>(text.size());
+        try
+        {
+            double width = presenter.ActualWidth();
+            double height = presenter.ActualHeight();
+            auto visible = VisibleText(document, length, viewer, height);
+            if (!visible)
+            {
+                return;
+            }
+            auto origin = presenter.TransformToVisual(overlay).TransformPoint({ 0, 0 });
+
+            GeometryGroup filled;
+            GeometryGroup outlined;
+            auto rectangle = [](GeometryGroup& group, double x, double y, double w, double h)
+            {
+                RectangleGeometry geometry;
+                geometry.Rect({ static_cast<float>(x), static_cast<float>(y), static_cast<float>(w), static_cast<float>(h) });
+                group.Children().Append(geometry);
+            };
+            // Translucent red, as for trailing whitespace but stronger, to cover whatever RichEdit draws there.
+            Windows::UI::Color color{ 0xD0, 0xC8, 0x30, 0x30 };
+            std::vector<TextBlock> labels;
+
+            for (int i = visible->first, drawn = 0; i < visible->second && drawn < 2000; ++i)
+            {
+                wchar_t c = text[i];
+                if (InvisibleCharacterName(c).empty())
+                {
+                    continue;
+                }
+                auto rect = CharRectInView(document, i, length, viewer);
+                if (rect.Height <= 0 || rect.Y >= height || rect.Y + rect.Height <= 0 || rect.X > width || rect.X + rect.Width < 0)
+                {
+                    continue;
+                }
+                ++drawn;
+                double x = origin.X + rect.X;
+                double y = origin.Y + rect.Y;
+                if (rect.Width < 3)
+                {
+                    rectangle(filled, x - 1, y + 1, 2, rect.Height - 2);
+                    continue;
+                }
+                if (!IsControlCharacter(c))
+                {
+                    rectangle(outlined, x + 1.5, y + 1.5, rect.Width - 3, rect.Height - 3);
+                    continue;
+                }
+                rectangle(filled, x + 0.5, y + 1, rect.Width - 1, rect.Height - 2);
+                // The control pictures are U+2400 to U+241F for C0 and U+2421 for DEL; C1 has none.
+                if (c < 0x20 || c == 0x7F)
+                {
+                    TextBlock label;
+                    label.Text(hstring{ std::wstring(1, c == 0x7F ? L'\x2421' : static_cast<wchar_t>(0x2400 + c)) });
+                    label.FontFamily(Media::FontFamily{ L"Segoe UI Symbol" });
+                    label.FontSize(std::max(1.0, std::min(rect.Height * 0.7, rect.Width * 1.3)));
+                    label.Foreground(SolidColorBrush{ Windows::UI::Colors::White() });
+                    label.Width(rect.Width);
+                    label.Height(rect.Height);
+                    label.TextAlignment(TextAlignment::Center);
+                    label.VerticalAlignment(VerticalAlignment::Center);
+                    label.LineHeight(rect.Height);
+                    label.LineStackingStrategy(LineStackingStrategy::BlockLineHeight);
+                    Canvas::SetLeft(label, x);
+                    Canvas::SetTop(label, y);
+                    labels.push_back(label);
+                }
+            }
+
+            Shapes::Path fill;
+            fill.Data(filled);
+            fill.Fill(SolidColorBrush{ color });
+            overlay.Children().Append(fill);
+            Shapes::Path outline;
+            outline.Data(outlined);
+            outline.Stroke(SolidColorBrush{ color });
+            outline.StrokeThickness(1);
+            overlay.Children().Append(outline);
+            for (auto const& label : labels)
+            {
+                overlay.Children().Append(label);
+            }
         }
         catch (hresult_error const&)
         {

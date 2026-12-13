@@ -148,6 +148,7 @@ namespace winrt::RadPad::implementation
         void ZoomReset_Click(Sender const&, ClickArgs const&);
         void StatusBar_Click(Sender const&, ClickArgs const&);
         void ShowWhitespace_Click(Sender const&, ClickArgs const&);
+        void InvisibleCharacters_Click(Sender const&, ClickArgs const&);
         void TrailingWhitespace_Click(Sender const&, ClickArgs const&);
         void RainbowBrackets_Click(Sender const&, ClickArgs const&);
         void MatchingBracket_Click(Sender const&, ClickArgs const&);
@@ -283,6 +284,7 @@ namespace winrt::RadPad::implementation
             bool Regex{ false };
             std::vector<std::pair<int, int>> Matches;
         } m_findMatches;
+        void DrawInvisibleCharacters(std::shared_ptr<Document> const& doc, Microsoft::UI::Xaml::Controls::ScrollContentPresenter const& presenter);
         void DrawWrapMarkers(std::shared_ptr<Document> const& doc, Microsoft::UI::Xaml::Controls::ScrollContentPresenter const& presenter);
         void UpdateWhitespaceAvailability();
 
@@ -387,6 +389,7 @@ namespace winrt::RadPad::implementation
         textfile::TextEncoding m_defaultEncoding{ textfile::TextEncoding::Utf8 }; // for new documents
         textfile::LineEnding m_defaultEol{ textfile::LineEnding::CRLF };
         bool m_statusBarVisible{ true };
+        bool m_showInvisibleCharacters{ true }; // View > Show invisible characters, for every tab
         // The find panel's options (settings, Find section), kept in step with its check boxes by FindOption_Click.
         bool m_findMatchCase{ false };
         bool m_findRegex{ false };

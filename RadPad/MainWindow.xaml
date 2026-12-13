@@ -297,6 +297,9 @@
                     <ToggleMenuFlyoutItem x:Name="ShowWhitespaceItem" Text="Show whitespace" Click="ShowWhitespace_Click">
                         <ToggleMenuFlyoutItem.Icon><FontIcon Glyph="&#xE890;" /></ToggleMenuFlyoutItem.Icon>
                     </ToggleMenuFlyoutItem>
+                    <ToggleMenuFlyoutItem x:Name="InvisibleCharactersItem" Text="Show invisible characters" Click="InvisibleCharacters_Click" IsChecked="True">
+                        <ToggleMenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C1;" /></ToggleMenuFlyoutItem.Icon>
+                    </ToggleMenuFlyoutItem>
                     <ToggleMenuFlyoutItem x:Name="TrailingWhitespaceItem" Text="Highlight trailing whitespace" Click="TrailingWhitespace_Click">
                         <ToggleMenuFlyoutItem.Icon><FontIcon Glyph="&#xE7E6;" /></ToggleMenuFlyoutItem.Icon>
                     </ToggleMenuFlyoutItem>
@@ -381,7 +384,7 @@
                     <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
                     <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
                 </Grid.Resources>
-                <!-- Draws over the current editor: space and tab markers (View > Show whitespace), or wrapped-line markers when word wrap is on. -->
+                <!-- Draws over the current editor: space and tab markers (View > Show whitespace), invisible characters (View > Show invisible characters), or wrapped-line markers when word wrap is on. -->
                 <Canvas x:Name="EditorOverlay" IsHitTestVisible="False" Canvas.ZIndex="1" />
             </Grid>
 

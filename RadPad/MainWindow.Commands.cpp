@@ -100,6 +100,12 @@ namespace winrt::RadPad::implementation
         UpdateEditorOverlay();
     }
 
+    void MainWindow::InvisibleCharacters_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        m_showInvisibleCharacters = InvisibleCharactersItem().IsChecked();
+        UpdateEditorOverlay();
+    }
+
     void MainWindow::Save_Click(IInspectable const&, RoutedEventArgs const&)
     {
         if (auto doc = CurrentDocument())
