@@ -27,6 +27,24 @@ namespace syntax
         Bracket2,
         Bracket3,
         Escape,  // an escape sequence in a string, such as \n or \x41
+        // Text coloured by ANSI escape codes (the "ansi" tokenizer), in the order of the codes: 30 to 37,
+        // then 90 to 97 for the bright colours.
+        AnsiBlack,
+        AnsiRed,
+        AnsiGreen,
+        AnsiYellow,
+        AnsiBlue,
+        AnsiMagenta,
+        AnsiCyan,
+        AnsiWhite,
+        AnsiBrightBlack,
+        AnsiBrightRed,
+        AnsiBrightGreen,
+        AnsiBrightYellow,
+        AnsiBrightBlue,
+        AnsiBrightMagenta,
+        AnsiBrightCyan,
+        AnsiBrightWhite,
         Unknown, // never produced by Classify; marks text whose colour hasn't been applied yet
     };
 
@@ -46,6 +64,9 @@ namespace syntax
     // File name patterns for a language, for file dialog filters: "*.ext" for each extension, then
     // any whole file names. Empty for Plain text and for languages that list neither.
     std::vector<std::wstring> LanguagePatterns(LanguageId language);
+
+    // Whether the language colours text by the ANSI escape codes in it (the "ansi" tokenizer).
+    bool UsesAnsiColors(LanguageId language);
 
     // Resizes kinds to text.size() and sets the token kind of every character. With rainbowBrackets,
     // brackets in code are coloured by nesting depth (Bracket1 to Bracket3).

@@ -14,7 +14,23 @@
     "variable": "#268BD2",
     "property": "#268BD2",
     "macro": "#6C71C4",
-    "escape": "#DC322F"
+    "escape": "#DC322F",
+    "ansiBlack": "#073642",
+    "ansiRed": "#DC322F",
+    "ansiGreen": "#859900",
+    "ansiYellow": "#B58900",
+    "ansiBlue": "#268BD2",
+    "ansiMagenta": "#D33682",
+    "ansiCyan": "#2AA198",
+    "ansiWhite": "#EEE8D5",
+    "ansiBrightBlack": "#002B36",
+    "ansiBrightRed": "#CB4B16",
+    "ansiBrightGreen": "#586E75",
+    "ansiBrightYellow": "#657B83",
+    "ansiBrightBlue": "#839496",
+    "ansiBrightMagenta": "#6C71C4",
+    "ansiBrightCyan": "#93A1A1",
+    "ansiBrightWhite": "#FDF6E3"
   },
   "dark": {
     "background": "#002B36",
@@ -30,6 +46,22 @@
     "variable": "#268BD2",
     "property": "#268BD2",
     "macro": "#6C71C4",
-    "escape": "#DC322F"
+    "escape": "#DC322F",
+    "ansiBlack": "#073642",
+    "ansiRed": "#DC322F",
+    "ansiGreen": "#859900",
+    "ansiYellow": "#B58900",
+    "ansiBlue": "#268BD2",
+    "ansiMagenta": "#D33682",
+    "ansiCyan": "#2AA198",
+    "ansiWhite": "#EEE8D5",
+    "ansiBrightBlack": "#002B36",
+    "ansiBrightRed": "#CB4B16",
+    "ansiBrightGreen": "#586E75",
+    "ansiBrightYellow": "#657B83",
+    "ansiBrightBlue": "#839496",
+    "ansiBrightMagenta": "#6C71C4",
+    "ansiBrightCyan": "#93A1A1",
+    "ansiBrightWhite": "#FDF6E3"
   }
 }

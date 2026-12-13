@@ -22,7 +22,7 @@ namespace syntax::detail
 
     // Which tokenizer a language uses. Code is driven entirely by the definition's rules; the others
     // are hand-written for formats that rules can't describe.
-    enum class Tokenizer { None, Code, Markup, Css, Batch, Ini, Markdown };
+    enum class Tokenizer { None, Code, Markup, Css, Batch, Ini, Markdown, Ansi };
 
     // One language, as read from a JSON file in a Languages folder. See README.md for the format.
     struct LanguageDefinition
@@ -187,6 +187,7 @@ namespace syntax::detail
     void ClassifyCss(Scanner const& s);                                    // SyntaxMarkup.cpp
     void ClassifyBatch(Scanner const& s, LanguageDefinition const& lang);  // SyntaxSimple.cpp
     void ClassifyIni(Scanner const& s);                                    // SyntaxSimple.cpp
+    void ClassifyAnsi(Scanner const& s);                                   // SyntaxSimple.cpp
     void ClassifyMarkdown(Scanner const& s);                               // SyntaxMarkdown.cpp
 
     // Classifies text with the language's tokenizer, then colours brackets if it uses rainbow brackets.

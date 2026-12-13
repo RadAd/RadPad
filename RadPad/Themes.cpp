@@ -20,21 +20,41 @@ namespace themes
         };
 
         // JSON keys for the colours, in TokenKind order.
-        constexpr std::wstring_view ColorKeys[] = { L"text", L"comment", L"keyword", L"type", L"string", L"number", L"preprocessor", L"tag", L"attribute", L"variable", L"property", L"macro", L"bracket1", L"bracket2", L"bracket3", L"escape" };
+        constexpr std::wstring_view ColorKeys[] = {
+            L"text", L"comment", L"keyword", L"type", L"string", L"number", L"preprocessor", L"tag", L"attribute", L"variable", L"property", L"macro", L"bracket1", L"bracket2", L"bracket3", L"escape",
+            L"ansiBlack", L"ansiRed", L"ansiGreen", L"ansiYellow", L"ansiBlue", L"ansiMagenta", L"ansiCyan", L"ansiWhite",
+            L"ansiBrightBlack", L"ansiBrightRed", L"ansiBrightGreen", L"ansiBrightYellow", L"ansiBrightBlue", L"ansiBrightMagenta", L"ansiBrightCyan", L"ansiBrightWhite" };
         static_assert(std::size(ColorKeys) == ColorCount);
+
+        // The colours before the ANSI ones, which a theme sets itself.
+        constexpr size_t AnsiFirst = static_cast<size_t>(syntax::TokenKind::AnsiBlack);
+        constexpr size_t AnsiCount = 16;
+        static_assert(AnsiFirst + AnsiCount == ColorCount);
+
+        // The ANSI colours for themes that don't give them: VS Code's terminal colours.
+        constexpr uint32_t DarkAnsi[AnsiCount] = {
+            0x000000, 0xCD3131, 0x0DBC79, 0xE5E510, 0x2472C8, 0xBC3FBC, 0x11A8CD, 0xE5E5E5,
+            0x666666, 0xF14C4C, 0x23D18B, 0xF5F543, 0x3B8EEA, 0xD670D6, 0x29B8DB, 0xE5E5E5 };
+        constexpr uint32_t LightAnsi[AnsiCount] = {
+            0x000000, 0xCD3131, 0x00BC00, 0x949800, 0x0451A5, 0xBC05BC, 0x0598BC, 0x555555,
+            0x666666, 0xCD3131, 0x14CE14, 0xB5BA00, 0x0451A5, 0xBC05BC, 0x0598BC, 0xA5A5A5 };
 
         Color Rgb(uint32_t rgb)
         {
             return { 0xFF, static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb) };
         }
 
-        Palette MakePalette(bool dark, std::array<uint32_t, ColorCount> const& colors)
+        Palette MakePalette(bool dark, std::array<uint32_t, AnsiFirst> const& colors)
         {
             Palette palette;
             palette.Dark = dark;
-            for (size_t i = 0; i < ColorCount; ++i)
+            for (size_t i = 0; i < AnsiFirst; ++i)
             {
                 palette.Colors[i] = Rgb(colors[i]);
+            }
+            for (size_t i = 0; i < AnsiCount; ++i)
+            {
+                palette.Colors[AnsiFirst + i] = Rgb((dark ? DarkAnsi : LightAnsi)[i]);
             }
             return palette;
         }
@@ -83,7 +103,7 @@ namespace themes
         {
             // Colours that aren't given are the text colour, except macros, which fall back to the
             // preprocessor colour, and escapes, the string colour (themes written before they had colours
-            // of their own).
+            // of their own), and the bracket and ANSI colours below.
             Palette palette;
             palette.Dark = dark;
             Color text = json.HasKey(L"text") ? ParseColor(json, L"text") : Rgb(dark ? 0xD4D4D4 : 0x000000);
@@ -110,6 +130,14 @@ namespace themes
                 if (!json.HasKey(ColorKeys[index]))
                 {
                     palette.Colors[index] = Rgb(dark ? darkBrackets[k] : lightBrackets[k]);
+                }
+            }
+            // So are the ANSI colours, to VS Code's terminal colours.
+            for (size_t k = 0; k < AnsiCount; ++k)
+            {
+                if (!json.HasKey(ColorKeys[AnsiFirst + k]))
+                {
+                    palette.Colors[AnsiFirst + k] = Rgb((dark ? DarkAnsi : LightAnsi)[k]);
                 }
             }
             if (json.HasKey(L"background"))

@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "SyntaxInternal.h"
 
-// Line-based formats: batch files, and INI and similar key = value files.
+// Line-based formats: batch files, INI and similar key = value files, and text coloured by ANSI escape codes.
 namespace syntax::detail
 {
     namespace
@@ -165,6 +165,206 @@ namespace syntax::detail
                 }
             }
             i = lineEnd + 1;
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // ANSI escape codes, as in the output of programs written for a terminal
+    // -----------------------------------------------------------------------------------------
+
+    namespace
+    {
+        constexpr wchar_t Esc = L'\x1B';
+
+        // The 16 colours as xterm draws them, to pick the nearest to a 256-colour or RGB code.
+        constexpr uint32_t XtermColors[16] = {
+            0x000000, 0xCD0000, 0x00CD00, 0xCDCD00, 0x0000EE, 0xCD00CD, 0x00CDCD, 0xE5E5E5,
+            0x7F7F7F, 0xFF0000, 0x00FF00, 0xFFFF00, 0x5C5CFF, 0xFF00FF, 0x00FFFF, 0xFFFFFF };
+
+        int NearestAnsiColor(int r, int g, int b)
+        {
+            int best = 0;
+            int bestDistance = INT_MAX;
+            for (int k = 0; k < 16; ++k)
+            {
+                int dr = r - static_cast<int>(XtermColors[k] >> 16 & 0xFF);
+                int dg = g - static_cast<int>(XtermColors[k] >> 8 & 0xFF);
+                int db = b - static_cast<int>(XtermColors[k] & 0xFF);
+                int distance = dr * dr + dg * dg + db * db;
+                if (distance < bestDistance)
+                {
+                    best = k;
+                    bestDistance = distance;
+                }
+            }
+            return best;
+        }
+
+        // Colour n of the 256-colour palette, as one of the 16: they come first, then a 6x6x6 cube, then greys.
+        int Ansi256Color(int n)
+        {
+            if (n < 16)
+            {
+                return n;
+            }
+            if (n < 232)
+            {
+                static constexpr int steps[] = { 0, 95, 135, 175, 215, 255 };
+                n -= 16;
+                return NearestAnsiColor(steps[n / 36], steps[n / 6 % 6], steps[n % 6]);
+            }
+            int level = 8 + (n - 232) * 10;
+            return NearestAnsiColor(level, level, level);
+        }
+
+        // Applies the parameters of a Select Graphic Rendition code (ESC [ ... m) to the colour (an index into the
+        // 16, or -1 for the default) and boldness. Only what changes the text colour is kept.
+        void ApplySgr(std::wstring_view parameters, int& color, bool& bold)
+        {
+            std::vector<int> values{ 0 };
+            for (wchar_t c : parameters)
+            {
+                if (c == L';' || c == L':')
+                {
+                    values.push_back(0);
+                }
+                else if (IsDigit(c))
+                {
+                    values.back() = std::min(values.back() * 10 + (c - L'0'), 99999);
+                }
+            }
+            for (size_t k = 0; k < values.size(); ++k)
+            {
+                int p = values[k];
+                if (p == 0)
+                {
+                    color = -1;
+                    bold = false;
+                }
+                else if (p == 1)
+                {
+                    bold = true;
+                }
+                else if (p == 22)
+                {
+                    bold = false;
+                }
+                else if (p >= 30 && p <= 37)
+                {
+                    color = p - 30;
+                }
+                else if (p == 39)
+                {
+                    color = -1;
+                }
+                else if (p >= 90 && p <= 97)
+                {
+                    color = p - 90 + 8;
+                }
+                else if (p == 38 || p == 48)
+                {
+                    // 38;5;n and 38;2;r;g;b set the text colour; 48 the background, which is skipped over.
+                    bool foreground = p == 38;
+                    if (k + 2 < values.size() && values[k + 1] == 5)
+                    {
+                        if (foreground)
+                        {
+                            color = Ansi256Color(std::min(values[k + 2], 255));
+                        }
+                        k += 2;
+                    }
+                    else if (k + 4 < values.size() && values[k + 1] == 2)
+                    {
+                        if (foreground)
+                        {
+                            color = NearestAnsiColor(std::min(values[k + 2], 255), std::min(values[k + 3], 255), std::min(values[k + 4], 255));
+                        }
+                        k += 4;
+                    }
+                }
+            }
+        }
+
+        // The end of the escape code starting at i (an ESC): just past it, or where it was cut short by the end of
+        // the line or the text. A colour code's parameters are applied.
+        size_t ScanEscapeCode(Scanner const& s, size_t i, int& color, bool& bold)
+        {
+            auto const text = s.Text;
+            auto inRange = [&](size_t j, wchar_t low, wchar_t high) { return j < text.size() && text[j] >= low && text[j] <= high; };
+            wchar_t introducer = s.At(i + 1);
+            if (introducer == L'[')
+            {
+                // Control Sequence: parameters, then intermediates, then the final character (m for colours).
+                size_t j = i + 2;
+                while (inRange(j, 0x30, 0x3F))
+                {
+                    ++j;
+                }
+                size_t parametersEnd = j;
+                while (inRange(j, 0x20, 0x2F))
+                {
+                    ++j;
+                }
+                if (!inRange(j, 0x40, 0x7E))
+                {
+                    return j;
+                }
+                if (text[j] == L'm' && j == parametersEnd)
+                {
+                    ApplySgr(text.substr(i + 2, parametersEnd - (i + 2)), color, bold);
+                }
+                return j + 1;
+            }
+            if (introducer == L']')
+            {
+                // Operating System Command, such as a window title or a hyperlink: up to BEL or ESC \.
+                size_t j = i + 2;
+                while (j < text.size() && text[j] != L'\a' && text[j] != L'\r' && text[j] != Esc)
+                {
+                    ++j;
+                }
+                if (s.At(j) == L'\a')
+                {
+                    return j + 1;
+                }
+                return s.At(j) == Esc && s.At(j + 1) == L'\\' ? j + 2 : j;
+            }
+            // Any other: intermediates, then one final character, such as ESC ( B or ESC 7.
+            size_t j = i + 1;
+            while (inRange(j, 0x20, 0x2F))
+            {
+                ++j;
+            }
+            return inRange(j, 0x30, 0x7E) ? j + 1 : j;
+        }
+    }
+
+    void ClassifyAnsi(Scanner const& s)
+    {
+        // The escape codes themselves are dimmed (the comment colour), and the text after a colour code takes its
+        // colour until another code changes it, across lines, as in a terminal. Only the text colour is shown:
+        // bold makes the eight normal colours bright, as most terminals do, and background colours, underlining
+        // and so on are ignored. A 256-colour or RGB code takes the nearest of the 16 colours.
+        auto const text = s.Text;
+        int color = -1;
+        bool bold = false;
+        size_t i = 0;
+        while (i < text.size())
+        {
+            if (text[i] == Esc)
+            {
+                size_t end = ScanEscapeCode(s, i, color, bold);
+                s.Fill(i, end, TokenKind::Comment);
+                i = end;
+                continue;
+            }
+            size_t next = std::min(text.find(Esc, i), text.size());
+            int shown = bold && color >= 0 && color < 8 ? color + 8 : color;
+            if (shown >= 0)
+            {
+                s.Fill(i, next, static_cast<TokenKind>(static_cast<int>(TokenKind::AnsiBlack) + shown));
+            }
+            i = next;
         }
     }
 }

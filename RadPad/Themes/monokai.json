@@ -14,6 +14,22 @@
     "variable": "#FD971F",
     "property": "#A6E22E",
     "macro": "#AE81FF",
-    "escape": "#AE81FF"
+    "escape": "#AE81FF",
+    "ansiBlack": "#333333",
+    "ansiRed": "#C4265E",
+    "ansiGreen": "#86B42B",
+    "ansiYellow": "#B3B42B",
+    "ansiBlue": "#6A7EC8",
+    "ansiMagenta": "#8C6BC8",
+    "ansiCyan": "#56ADBC",
+    "ansiWhite": "#E3E3DD",
+    "ansiBrightBlack": "#666666",
+    "ansiBrightRed": "#F92672",
+    "ansiBrightGreen": "#A6E22E",
+    "ansiBrightYellow": "#E2E22E",
+    "ansiBrightBlue": "#819AFF",
+    "ansiBrightMagenta": "#AE81FF",
+    "ansiBrightCyan": "#66D9EF",
+    "ansiBrightWhite": "#F8F8F2"
   }
 }

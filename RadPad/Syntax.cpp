@@ -157,6 +157,7 @@ namespace syntax
             {
                 { L"code", Tokenizer::Code }, { L"markup", Tokenizer::Markup }, { L"css", Tokenizer::Css },
                 { L"batch", Tokenizer::Batch }, { L"ini", Tokenizer::Ini }, { L"markdown", Tokenizer::Markdown },
+                { L"ansi", Tokenizer::Ansi },
             };
 
             LanguageDefinition lang;
@@ -174,7 +175,7 @@ namespace syntax
             auto match = std::find_if(std::begin(tokenizers), std::end(tokenizers), [&](auto const& t) { return t.first == tokenizer; });
             if (match == std::end(tokenizers))
             {
-                Invalid(L"\"tokenizer\" must be one of: code, markup, css, batch, ini, markdown");
+                Invalid(L"\"tokenizer\" must be one of: code, markup, css, batch, ini, markdown, ansi");
             }
             lang.Kind = match->second;
 
@@ -295,6 +296,9 @@ namespace syntax
             case Tokenizer::Markdown:
                 ClassifyMarkdown(s);
                 break;
+            case Tokenizer::Ansi:
+                ClassifyAnsi(s);
+                break;
             }
             if (RainbowBrackets() && (language.Kind == Tokenizer::Code || language.Kind == Tokenizer::Css))
             {
@@ -413,6 +417,11 @@ namespace syntax
             patterns.insert(patterns.end(), lang.FileNames.begin(), lang.FileNames.end());
         }
         return patterns;
+    }
+
+    bool UsesAnsiColors(LanguageId language)
+    {
+        return language > PlainText && language < LanguageCount() && Languages().Languages[language].Kind == Tokenizer::Ansi;
     }
 
     void Classify(LanguageId language, std::wstring_view text, std::vector<TokenKind>& kinds, bool rainbowBrackets)
