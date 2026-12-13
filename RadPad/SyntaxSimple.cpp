@@ -217,10 +217,12 @@ namespace syntax::detail
             return NearestAnsiColor(level, level, level);
         }
 
-        // Applies the parameters of a Select Graphic Rendition code (ESC [ ... m) to the colour (an index into the
-        // 16, or -1 for the default) and boldness. Only what changes the text colour is kept.
-        void ApplySgr(std::wstring_view parameters, int& color, bool& bold)
+        // Applies the parameters of a Select Graphic Rendition code (ESC [ ... m). Only what changes the text colour
+        // is kept.
+        void ApplySgr(std::wstring_view parameters, AnsiState& state)
         {
+            int& color = state.Color;
+            bool& bold = state.Bold;
             std::vector<int> values{ 0 };
             for (wchar_t c : parameters)
             {
@@ -284,87 +286,107 @@ namespace syntax::detail
                 }
             }
         }
-
-        // The end of the escape code starting at i (an ESC): just past it, or where it was cut short by the end of
-        // the line or the text. A colour code's parameters are applied.
-        size_t ScanEscapeCode(Scanner const& s, size_t i, int& color, bool& bold)
-        {
-            auto const text = s.Text;
-            auto inRange = [&](size_t j, wchar_t low, wchar_t high) { return j < text.size() && text[j] >= low && text[j] <= high; };
-            wchar_t introducer = s.At(i + 1);
-            if (introducer == L'[')
-            {
-                // Control Sequence: parameters, then intermediates, then the final character (m for colours).
-                size_t j = i + 2;
-                while (inRange(j, 0x30, 0x3F))
-                {
-                    ++j;
-                }
-                size_t parametersEnd = j;
-                while (inRange(j, 0x20, 0x2F))
-                {
-                    ++j;
-                }
-                if (!inRange(j, 0x40, 0x7E))
-                {
-                    return j;
-                }
-                if (text[j] == L'm' && j == parametersEnd)
-                {
-                    ApplySgr(text.substr(i + 2, parametersEnd - (i + 2)), color, bold);
-                }
-                return j + 1;
-            }
-            if (introducer == L']')
-            {
-                // Operating System Command, such as a window title or a hyperlink: up to BEL or ESC \.
-                size_t j = i + 2;
-                while (j < text.size() && text[j] != L'\a' && text[j] != L'\r' && text[j] != Esc)
-                {
-                    ++j;
-                }
-                if (s.At(j) == L'\a')
-                {
-                    return j + 1;
-                }
-                return s.At(j) == Esc && s.At(j + 1) == L'\\' ? j + 2 : j;
-            }
-            // Any other: intermediates, then one final character, such as ESC ( B or ESC 7.
-            size_t j = i + 1;
-            while (inRange(j, 0x20, 0x2F))
-            {
-                ++j;
-            }
-            return inRange(j, 0x30, 0x7E) ? j + 1 : j;
-        }
     }
 
     void ClassifyAnsi(Scanner const& s)
     {
         // The escape codes themselves are dimmed (the comment colour), and the text after a colour code takes its
-        // colour until another code changes it, across lines, as in a terminal. Only the text colour is shown:
-        // bold makes the eight normal colours bright, as most terminals do, and background colours, underlining
-        // and so on are ignored. A 256-colour or RGB code takes the nearest of the 16 colours.
+        // colour until another code changes it, across lines, as in a terminal. (See ScanAnsiCode.)
         auto const text = s.Text;
-        int color = -1;
-        bool bold = false;
+        AnsiState state;
         size_t i = 0;
         while (i < text.size())
         {
             if (text[i] == Esc)
             {
-                size_t end = ScanEscapeCode(s, i, color, bold);
+                size_t end = ScanAnsiCode(text, i, state);
                 s.Fill(i, end, TokenKind::Comment);
                 i = end;
                 continue;
             }
             size_t next = std::min(text.find(Esc, i), text.size());
-            int shown = bold && color >= 0 && color < 8 ? color + 8 : color;
-            if (shown >= 0)
+            if (int shown = state.Shown(); shown >= 0)
             {
                 s.Fill(i, next, static_cast<TokenKind>(static_cast<int>(TokenKind::AnsiBlack) + shown));
             }
             i = next;
         }
+    }
+}
+
+namespace syntax
+{
+    size_t ScanAnsiCode(std::wstring_view text, size_t i, AnsiState& state, bool* finished)
+    {
+        using detail::Esc;
+        auto at = [&](size_t j) { return j < text.size() ? text[j] : L'\0'; };
+        auto inRange = [&](size_t j, wchar_t low, wchar_t high) { return j < text.size() && text[j] >= low && text[j] <= high; };
+        // Cut short: by the end of the text, it may yet be finished; by anything else, it never will be.
+        auto stop = [&](size_t j)
+        {
+            if (finished)
+            {
+                *finished = j < text.size();
+            }
+            return j;
+        };
+        auto done = [&](size_t end)
+        {
+            if (finished)
+            {
+                *finished = true;
+            }
+            return end;
+        };
+
+        wchar_t introducer = at(i + 1);
+        if (introducer == L'[')
+        {
+            // Control Sequence: parameters, then intermediates, then the final character (m for colours).
+            size_t j = i + 2;
+            while (inRange(j, 0x30, 0x3F))
+            {
+                ++j;
+            }
+            size_t parametersEnd = j;
+            while (inRange(j, 0x20, 0x2F))
+            {
+                ++j;
+            }
+            if (!inRange(j, 0x40, 0x7E))
+            {
+                return stop(j);
+            }
+            if (text[j] == L'm' && j == parametersEnd)
+            {
+                detail::ApplySgr(text.substr(i + 2, parametersEnd - (i + 2)), state);
+            }
+            return done(j + 1);
+        }
+        if (introducer == L']')
+        {
+            // Operating System Command, such as a window title or a hyperlink: up to BEL or ESC \.
+            size_t j = i + 2;
+            while (j < text.size() && text[j] != L'\a' && text[j] != L'\r' && text[j] != Esc)
+            {
+                ++j;
+            }
+            if (at(j) == L'\a')
+            {
+                return done(j + 1);
+            }
+            if (at(j) == Esc && j + 1 == text.size())
+            {
+                return stop(text.size()); // the ESC of ESC \, with the \ still to come
+            }
+            return at(j) == Esc && at(j + 1) == L'\\' ? done(j + 2) : stop(j);
+        }
+        // Any other: intermediates, then one final character, such as ESC ( B or ESC 7.
+        size_t j = i + 1;
+        while (inRange(j, 0x20, 0x2F))
+        {
+            ++j;
+        }
+        return inRange(j, 0x30, 0x7E) ? done(j + 1) : stop(j);
     }
 }

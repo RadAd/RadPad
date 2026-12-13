@@ -79,7 +79,7 @@ namespace winrt::RadPad::implementation
                     {
                         for (auto const& [text, error] : pieces)
                         {
-                            self->AppendOutput(text, error ? OutputColor::Error : OutputColor::Normal);
+                            self->AppendToolOutput(text, error);
                         }
                     }
                 });
@@ -100,6 +100,8 @@ namespace winrt::RadPad::implementation
         m_runName = tool.Name;
         m_runErrorPattern = tool.ErrorPattern;
         m_runStart = std::chrono::steady_clock::now();
+        m_runAnsi = {};
+        m_runPartialCode.clear();
         m_runningTool = tools::StartCaptured(tool, file, std::move(events), commandLine, m_runDirectory, error);
         AppendOutput(std::format(L"> {}\r", commandLine), OutputColor::Info);
         if (!m_runningTool)
@@ -137,7 +139,87 @@ namespace winrt::RadPad::implementation
         box.FontSize(m_fontPoints * 96.0 / 72.0);
     }
 
+    Windows::UI::Color MainWindow::OutputTextColor(OutputColor color)
+    {
+        bool dark = IsDarkTheme();
+        return color == OutputColor::Error ? (dark ? Windows::UI::Color{ 255, 0xF4, 0x87, 0x71 } : Windows::UI::Color{ 255, 0xCD, 0x31, 0x31 })
+             : color == OutputColor::Info ? (dark ? Windows::UI::Color{ 255, 0x9D, 0x9D, 0x9D } : Windows::UI::Color{ 255, 0x6E, 0x6E, 0x6E })
+             : (dark ? Windows::UI::Color{ 255, 0xE0, 0xE0, 0xE0 } : Windows::UI::Color{ 255, 0x1E, 0x1E, 0x1E });
+    }
+
+    Windows::UI::Color MainWindow::AnsiOutputColor(int index)
+    {
+        // The colour theme's ANSI colours. The panel has the app's background, so a theme made only for the other
+        // mode (one whose editor background differs) gives way to the default theme's colours for this one.
+        bool dark = IsDarkTheme();
+        auto kind = static_cast<size_t>(TokenKind::AnsiBlack) + static_cast<size_t>(std::clamp(index, 0, 15));
+        return m_palette.Dark == dark ? m_palette.Colors[kind] : themes::ThemePalette(0, dark).Colors[kind];
+    }
+
+    void MainWindow::AppendToolOutput(std::wstring text, bool error)
+    {
+        // A tool's output, coloured by the ANSI escape codes in it as a terminal would: the codes are taken out,
+        // and the text after a colour code takes that colour until another changes it. (Taking them out also
+        // keeps a file and line in the output openable.) A code cut short by the end of this piece of output is
+        // kept for the next, which most likely has the rest of it.
+        if (!m_runPartialCode.empty())
+        {
+            text.insert(0, std::exchange(m_runPartialCode, {}));
+        }
+        auto plain = OutputTextColor(error ? OutputColor::Error : OutputColor::Normal);
+        auto color = [&] { int shown = m_runAnsi.Shown(); return shown < 0 ? plain : AnsiOutputColor(shown); };
+
+        // One call per run of text in one colour.
+        std::wstring run;
+        auto runColor = color();
+        auto flush = [&]
+        {
+            if (!run.empty())
+            {
+                AppendOutputText(run, runColor);
+                run.clear();
+            }
+        };
+        constexpr wchar_t Esc = L'\x1B';
+        size_t i = 0;
+        while (i < text.size())
+        {
+            size_t esc = std::min(text.find(Esc, i), text.size());
+            if (esc > i)
+            {
+                if (auto now = color(); now != runColor)
+                {
+                    flush();
+                    runColor = now;
+                }
+                run.append(text, i, esc - i);
+            }
+            if (esc == text.size())
+            {
+                break;
+            }
+            bool finished = true;
+            size_t end = syntax::ScanAnsiCode(text, esc, m_runAnsi, &finished);
+            if (!finished)
+            {
+                // Unless it's too long to be a real one (a title that's never finished, say); then it's dropped.
+                if (text.size() - esc <= 4096)
+                {
+                    m_runPartialCode = text.substr(esc);
+                }
+                break;
+            }
+            i = end;
+        }
+        flush();
+    }
+
     void MainWindow::AppendOutput(std::wstring_view text, OutputColor color)
+    {
+        AppendOutputText(text, OutputTextColor(color));
+    }
+
+    void MainWindow::AppendOutputText(std::wstring_view text, Windows::UI::Color color)
     {
         // The box is read-only to the user, so it's unlocked while text is added. If the caret is at the end,
         // the view follows the new text; if the user has moved it to read something, the view stays put.
@@ -161,11 +243,7 @@ namespace winrt::RadPad::implementation
         box.IsReadOnly(false);
         auto range = document.GetRange(end, end);
         range.SetText(TextSetOptions::None, text);
-        bool dark = IsDarkTheme();
-        Windows::UI::Color rgb = color == OutputColor::Error ? (dark ? Windows::UI::Color{ 255, 0xF4, 0x87, 0x71 } : Windows::UI::Color{ 255, 0xCD, 0x31, 0x31 })
-                               : color == OutputColor::Info ? (dark ? Windows::UI::Color{ 255, 0x9D, 0x9D, 0x9D } : Windows::UI::Color{ 255, 0x6E, 0x6E, 0x6E })
-                               : (dark ? Windows::UI::Color{ 255, 0xE0, 0xE0, 0xE0 } : Windows::UI::Color{ 255, 0x1E, 0x1E, 0x1E });
-        range.CharacterFormat().ForegroundColor(rgb);
+        range.CharacterFormat().ForegroundColor(color);
 
         int length = document.GetRange(0, INT_MAX).EndPosition();
         if (length > MaxLength)

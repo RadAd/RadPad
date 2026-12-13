@@ -258,6 +258,10 @@ namespace winrt::RadPad::implementation
         void ShowOutputPanel(bool show);
         void HighlightOutputSplitter(bool highlight);
         void AppendOutput(std::wstring_view text, OutputColor color);
+        void AppendOutputText(std::wstring_view text, Windows::UI::Color color);
+        void AppendToolOutput(std::wstring text, bool error);
+        Windows::UI::Color OutputTextColor(OutputColor color);
+        Windows::UI::Color AnsiOutputColor(int index);
         bool OpenOutputLocation(std::wstring const& line);
         bool OpenOutputLocationAtCaret();
 
@@ -411,6 +415,8 @@ namespace winrt::RadPad::implementation
         std::wstring m_runDirectory;                // and the folder it ran in, for relative paths in its output
         std::wstring m_runErrorPattern;
         std::chrono::steady_clock::time_point m_runStart;
+        syntax::AnsiState m_runAnsi;                // the colour its ANSI escape codes have set (AppendToolOutput)
+        std::wstring m_runPartialCode;              // an escape code cut short by the end of its last output
         bool m_outputPanelVisible{ false };
         double m_outputPanelHeight{ 200 };
         double m_splitterDragStart{ -1 };           // pointer position when dragging the splitter began, or -1
