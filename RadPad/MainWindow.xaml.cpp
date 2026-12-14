@@ -131,6 +131,30 @@ namespace winrt::RadPad::implementation
         // Its scroll bars only exist once it's shown, which resizes it.
         OutputBox().SizeChanged([](IInspectable const& sender, auto&&) { UseArrowOverScrollBars(sender.as<DependencyObject>()); });
         AddZoomAccelerators();
+        for (auto const& menu : MainMenu().Items())
+        {
+            AddMenuAccessKeys(menu.Items());
+            // Escape closes an open menu and leaves focus on its title in the menu bar; Escape there goes back
+            // to where focus was before the menu, as in Win32 menus. Not when the title isn't what has focus:
+            // then the key is closing the menu.
+            menu.AddHandler(UIElement::KeyDownEvent(), box_value(KeyEventHandler([this](IInspectable const& sender, KeyRoutedEventArgs const& e)
+            {
+                if (e.Key() == VirtualKey::Escape && !IsKeyDown(VK_CONTROL) && !IsKeyDown(VK_MENU) && !IsKeyDown(VK_SHIFT)
+                    && e.OriginalSource().as<Windows::Foundation::IUnknown>() == sender.as<Windows::Foundation::IUnknown>())
+                {
+                    LeaveMenuBar();
+                    e.Handled(true);
+                }
+            })), true);
+        }
+        // Where focus was outside the menu bar, for Escape to go back to. Menus' items are in popups, outside RootGrid.
+        RootGrid().GotFocus([this](auto&&, RoutedEventArgs const& e)
+        {
+            if (auto element = e.OriginalSource().try_as<UIElement>(); element && !IsInMenuBar(element))
+            {
+                m_focusBeforeMenu = make_weak(element);
+            }
+        });
         m_languageErrors = syntax::LoadLanguages(LanguageFolders());
         BuildLanguageMenus();
         m_themeErrors = themes::LoadThemes(ThemeFolders());
@@ -496,6 +520,124 @@ namespace winrt::RadPad::implementation
         add(ZoomOutItem(), VirtualKey::Subtract);
         add(ZoomResetItem(), VirtualKey::Number0);
         add(ZoomResetItem(), VirtualKey::NumberPad0);
+    }
+
+    // Typing an item's access key in an open menu chooses it, as in Win32 menus. WinUI's key tips only do this
+    // when Alt is pressed and released before the menu's letter; Alt+F pressed together opens the menu without them.
+    void MainWindow::AddMenuAccessKeys(Windows::Foundation::Collections::IVector<MenuFlyoutItemBase> const& items)
+    {
+        for (auto const& item : items)
+        {
+            item.AccessKeyInvoked([this](UIElement const& sender, auto&&) { m_menuAccessKeyItem = sender.as<MenuFlyoutItemBase>(); });
+            item.AddHandler(UIElement::KeyDownEvent(), box_value(KeyEventHandler([this, items](IInspectable const& sender, KeyRoutedEventArgs const& e)
+            {
+                OnMenuKeyDown(items, sender, e);
+            })), true);
+            if (auto subMenu = item.try_as<MenuFlyoutSubItem>())
+            {
+                AddMenuAccessKeys(subMenu.Items());
+            }
+        }
+    }
+
+    void MainWindow::OnMenuKeyDown(Windows::Foundation::Collections::IVector<MenuFlyoutItemBase> const& items, IInspectable const& sender, KeyRoutedEventArgs const& e)
+    {
+        // Only for the focused item, not for the item of a submenu the key press is passing through.
+        if (e.OriginalSource().as<Windows::Foundation::IUnknown>() != sender.as<Windows::Foundation::IUnknown>() || IsKeyDown(VK_CONTROL) || IsKeyDown(VK_MENU))
+        {
+            return;
+        }
+        auto key = static_cast<int>(e.Key());
+        if (!((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')))
+        {
+            return;
+        }
+        MenuFlyoutItemBase target{ nullptr };
+        for (auto const& item : items)
+        {
+            auto accessKey = item.AccessKey();
+            if (accessKey.size() == 1 && towupper(accessKey[0]) == static_cast<wchar_t>(key) && item.IsEnabled() && item.Visibility() == Visibility::Visible)
+            {
+                target = item;
+                break;
+            }
+        }
+        if (!target)
+        {
+            return;
+        }
+        e.Handled(true);
+        // If WinUI's key tips are showing they choose the item themselves, before or after this key event.
+        if (m_menuAccessKeyItem == target)
+        {
+            m_menuAccessKeyItem = nullptr;
+            return;
+        }
+        DispatcherQueue().TryEnqueue(Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [this, target]()
+        {
+            if (m_menuAccessKeyItem == target)
+            {
+                m_menuAccessKeyItem = nullptr;
+                return;
+            }
+            ChooseMenuItem(target);
+        });
+    }
+
+    bool MainWindow::IsInMenuBar(DependencyObject element)
+    {
+        auto menuBar = MainMenu().as<DependencyObject>();
+        for (; element; element = VisualTreeHelper::GetParent(element))
+        {
+            if (element == menuBar)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void MainWindow::LeaveMenuBar()
+    {
+        auto element = m_focusBeforeMenu.get();
+        if (element && element.XamlRoot() && !IsInMenuBar(element) && element.Focus(FocusState::Keyboard))
+        {
+            return;
+        }
+        FocusEditor(CurrentDocument());
+    }
+
+    void MainWindow::ChooseMenuItem(MenuFlyoutItemBase const& item)
+    {
+        namespace Peers = Microsoft::UI::Xaml::Automation::Peers;
+        if (auto subMenu = item.try_as<MenuFlyoutSubItem>())
+        {
+            // Open the submenu and move to its first item, as the Right key does.
+            subMenu.Focus(FocusState::Keyboard);
+            if (auto peer = Peers::FrameworkElementAutomationPeer::CreatePeerForElement(subMenu))
+            {
+                if (auto expander = peer.GetPattern(Peers::PatternInterface::ExpandCollapse).try_as<Microsoft::UI::Xaml::Automation::Provider::IExpandCollapseProvider>())
+                {
+                    expander.Expand();
+                }
+            }
+            DispatcherQueue().TryEnqueue(Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [subMenu]()
+            {
+                for (auto const& child : subMenu.Items())
+                {
+                    if (!child.try_as<MenuFlyoutSeparator>() && child.IsEnabled() && child.Visibility() == Visibility::Visible)
+                    {
+                        child.Focus(FocusState::Keyboard);
+                        break;
+                    }
+                }
+            });
+        }
+        else if (auto menuItem = item.try_as<MenuFlyoutItem>())
+        {
+            // As Enter does: toggles a toggle item, raises Click and closes the menu.
+            Peers::MenuFlyoutItemAutomationPeer(menuItem).Invoke();
+        }
     }
 
     void MainWindow::OnDragOver(IInspectable const&, DragEventArgs const& e)

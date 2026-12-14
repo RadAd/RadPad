@@ -339,6 +339,12 @@ namespace winrt::RadPad::implementation
         void SetZoom(int zoom);
         void ZoomBy(int step);
         void AddZoomAccelerators();
+        void AddMenuAccessKeys(Windows::Foundation::Collections::IVector<Microsoft::UI::Xaml::Controls::MenuFlyoutItemBase> const& items);
+        void OnMenuKeyDown(Windows::Foundation::Collections::IVector<Microsoft::UI::Xaml::Controls::MenuFlyoutItemBase> const& items,
+            Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& e);
+        void ChooseMenuItem(Microsoft::UI::Xaml::Controls::MenuFlyoutItemBase const& item);
+        bool IsInMenuBar(Microsoft::UI::Xaml::DependencyObject element);
+        void LeaveMenuBar();
         void InsertText(Microsoft::UI::Xaml::Controls::RichEditBox const& editor, std::wstring_view text);
         bool SelectWordAtCaret(Microsoft::UI::Xaml::Controls::RichEditBox const& editor);
         void ChangeCase(TextCase to);
@@ -427,6 +433,8 @@ namespace winrt::RadPad::implementation
         bool m_fontMonospaced{ false };    // whether the editor font is monospaced
         double m_spaceAdvance{ 0.5 };      // width of a space in the editor font, as a fraction of the font size
         bool m_loaded{ false };
+        Microsoft::UI::Xaml::Controls::MenuFlyoutItemBase m_menuAccessKeyItem{ nullptr }; // the menu item WinUI's key tips last chose
+        weak_ref<Microsoft::UI::Xaml::UIElement> m_focusBeforeMenu; // where focus was outside the menu bar, for Escape to go back to
         std::weak_ptr<Document> m_draggedDocument; // the tab being dragged from this window, if any
         std::wstring m_draggedTabFile;             // and the file holding it for another window to read
         bool m_dialogOpen{ false };
