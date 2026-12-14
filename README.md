@@ -11,6 +11,8 @@
 
 A tabbed Notepad clone built with WinUI 3 (Windows App SDK 2.7) and C++/WinRT.
 
+![RadPad editing a C++ file, with tabs, syntax highlighting, rainbow brackets and the status bar](docs/screenshot.png)
+
 ## Requirements
 - Visual Studio 2022 with **Desktop development with C++** and **WinUI application development** (including *C++ WinUI app development tools*)
 - Windows 10 1809 or later
