@@ -192,6 +192,10 @@ Root: HKA; Subkey: "Software\Classes\Applications\RadPad.exe\SupportedTypes"; Va
 Root: HKA; Subkey: "Software\Classes\*\shell\RadPad"; ValueType: string; ValueData: "Edit with RadPad"; Flags: uninsdeletekey; Tasks: contextmenu
 Root: HKA; Subkey: "Software\Classes\*\shell\RadPad"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\RadPad.exe,0"; Tasks: contextmenu
 Root: HKA; Subkey: "Software\Classes\*\shell\RadPad\command"; ValueType: string; ValueData: """{app}\RadPad.exe"" ""%1"""; Tasks: contextmenu
+; "radpad" in the Run box, Explorer's address bar, "start radpad" and Start-Process, as the MSIX's execution alias
+; gives the Store version. It doesn't put RadPad on PATH.
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\RadPad.exe"; ValueType: string; ValueData: "{app}\RadPad.exe"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\RadPad.exe"; ValueType: string; ValueName: "Path"; ValueData: "{app}"
 ; Which variant is installed (RadPad itself keeps nothing in the registry).
 Root: HKA; Subkey: "Software\RadPad"; ValueType: string; ValueName: "InstalledVariant"; ValueData: "{#Variant}"; Flags: uninsdeletevalue uninsdeletekeyifempty
 
