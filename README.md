@@ -13,62 +13,6 @@ A tabbed Notepad clone built with WinUI 3 (Windows App SDK 2.7) and C++/WinRT.
 
 ![RadPad editing a C++ file, with tabs, syntax highlighting, rainbow brackets and the status bar](docs/screenshot.png)
 
-## Requirements
-- Visual Studio 2022 with **Desktop development with C++** and **WinUI application development** (including *C++ WinUI app development tools*)
-- Windows 10 1809 or later
-
-## Build and run
-Open `RadPad.sln`, choose a platform (x64 / x86 / ARM64), and press F5. NuGet packages restore automatically.
-The app is **unpackaged**: it runs straight from the build folder, with no MSIX install. Debug and Release builds are also **self-contained**: the Windows App SDK runtime ships next to `RadPad.exe`.
-
-### Self-contained vs. shared runtime
-
-There are two kinds of build. They come from separate configurations because the setting changes the startup code compiled into the exe.
-
-| Configuration | Windows App SDK runtime | Needs on the target PC |
-| --- | --- | --- |
-| `Debug`, `Release` | **Self-contained**: the runtime DLLs are copied next to `RadPad.exe` | Nothing |
-| `ReleaseShared` | **Framework-dependent**: uses the shared Windows App Runtime installed on the PC, so the output is much smaller | Windows App Runtime **2.7 or a later 2.x** |
-
-The `ReleaseShared` build finds the installed runtime at startup. If no suitable version is installed, it shows a prompt offering to download it. The runtime is shared by all apps that use it and is updated independently of RadPad. Users can install it with Microsoft's Windows App Runtime installer (from the Windows App SDK downloads page), and many PCs already have it.
-
-Pick **ReleaseShared** in Visual Studio's configuration drop-down, or from a command line:
-
-```
-msbuild RadPad.sln -p:Configuration=ReleaseShared -p:Platform=x64
-```
-
-## Packaging
-Every **Release** build also creates `dist\RadPad-<platform>-full.zip` (e.g. `dist\RadPad-x64-full.zip`). It contains a `RadPad` folder with everything needed to run the app, including the Visual C++ runtime DLLs it uses, so it runs on any Windows 10 or 11 PC without installing anything else. Unzip it anywhere and run `RadPad.exe`. The zip, and the installer and MSIX below, have only the files needed to run. The build copies those to `dist\package\<platform><configuration>\RadPad` (e.g. `dist\package\x64Release\RadPad`) and makes them from there. They leave out debug symbols and other build by-products, the WebView2 files (RadPad doesn't use WebView2), and the parts of the Windows App SDK runtime for features RadPad doesn't use: WinUI's date and time pickers, the metadata for SDK APIs such as notifications, background tasks, app lifecycle, file pickers and deployment, and restarting the app. The self-contained build also leaves out the bootstrapper, which only the framework build uses to find the shared runtime. WinUI's translations stay in, so its built-in text, such as the editor's right-click menu, follows the Windows display language. These are listed in `PackageExclude` in `RadPad.vcxproj`; if RadPad starts using one of those features, take its files off the list (and out of `[InstallDelete]` in `installer\RadPad.iss`, which removes them when upgrading an earlier install). The Windows App SDK comes as separate NuGet packages, and RadPad references only the ones it needs (see `packages.config`), so the SDK's Windows AI, widgets and other parts aren't built at all.
-
-A **ReleaseShared** build creates `dist\RadPad-<platform>.zip` and `dist\RadPad-<platform>-setup.exe` instead, which need the Windows App Runtime (see above), and the Store's MSIX (see below).
-
-GitHub builds Release and ReleaseShared, x64 and ARM64, on every push and pull request (`.github/workflows/build.yml`). Each run's page lists the zips and installers, and for ReleaseShared the MSIX files, as artifacts. Each file is its own artifact, so downloading one gives the file itself, not a zip containing it. To publish a release, set the version in `RadPad/Version.h`, commit, then tag and push the tag (`git tag v1.2.3`, `git push origin v1.2.3`): the build then creates a GitHub release with notes from the changes since the last tag and the zips and installers attached. It fails if the tag doesn't match `Version.h`. A version with a pre-release label, such as `v1.1.0-beta`, is published as a GitHub pre-release.
-
-If [Inno Setup 6.3 or later](https://jrsoftware.org/isinfo.php) is installed, a Release build also creates an installer, `dist\RadPad-<platform>-full-setup.exe`, from `installer\RadPad.iss`. It:
-
-- installs for the current user without administrator rights, into `%LOCALAPPDATA%\Programs\RadPad` (or for all users, if chosen);
-- adds a Start menu shortcut, and optionally a desktop shortcut;
-- adds RadPad to **Open with** for text files and the file types of the built-in languages, without becoming their default program;
-- optionally adds **Edit with RadPad** to every file's right-click menu;
-- installs over an earlier version, closing RadPad first, and has an uninstaller (settings in `%LOCALAPPDATA%\RadPad` are kept);
-- takes its version from `RadPad.exe` (set in `RadPad\Version.h`).
-
-To build the installer by hand after a Release build, run Inno Setup's `ISCC.exe` with the staged files, e.g. from the repository root: `ISCC installer\RadPad.iss /DPlatform=x64 /DSourceDir=%CD%\dist\package\x64Release\RadPad`.
-
-A ReleaseShared build makes `dist\RadPad-<platform>-setup.exe` the same way, for the version that uses the shared Windows App Runtime. It installs to the same place as the self-contained installer, so either one replaces the other: installing one variant over the other uninstalls the other first, so none of its files are left behind. If the PC doesn't have the Windows App Runtime that RadPad was built with, the installer's options include downloading and installing it (about 120 MB), ticked. With that option, clicking Install downloads Microsoft's runtime installer for that release and runs it quietly before installing RadPad. Silent installs do this too, unless `/TASKS` leaves out `runtime`. If the download or install fails, the installer asks whether to install RadPad anyway; silent installs go ahead. Without the runtime, RadPad offers the download when it starts. The build reads the runtime release, its package name and the minimum version from the Windows App SDK's Runtime NuGet package, named by `WindowsAppSdkRuntimePackage` in `RadPad.vcxproj`, so update that property when you update the SDK.
-
-Build options:
-
-- `/p:CreateZipPackage=false` skips the zip, and `/p:CreateZipPackage=true` makes one from another configuration.
-- `/p:CreateInstaller=false` skips the installer, and `/p:InnoSetupCompiler=<path to ISCC.exe>` uses an Inno Setup installed somewhere unusual.
-- `/p:CreateMsix=false` skips the MSIX.
-- The steps are the `CopyVCRuntime`, `CreateZipPackage`, `CreateInstaller` and `CreateMsix` targets at the end of `RadPad.vcxproj`.
-
-For the Microsoft Store, a ReleaseShared build also packages the app as `dist\RadPad-<platform>.msix`, using `tools\MakeMsix.ps1` and the manifest in `installer\msix\AppxManifest.xml`. The package holds the framework build, about 1 MB, and declares a dependency on Microsoft's Windows App Runtime package, which Windows and the Store install with RadPad when the PC doesn't have it. The build passes the package name and minimum version, read from the Windows App SDK it was built with. Inside the package, the bootstrapper does nothing, as the dependency already provides the runtime. It needs the identity values from the app's Product identity page in Partner Center, set as `MsixIdentityName`, `MsixPublisher` (`CN=...`) and `MsixPublisherDisplayName` in `RadPad.vcxproj` or passed with `/p:`; until then no MSIX is built. The script can also be run by hand after a ReleaseShared build: `powershell -File tools\MakeMsix.ps1 -IdentityName <name> -Publisher "CN=..." -PublisherDisplayName <name> -RuntimePackage Microsoft.WindowsAppRuntime.2 -RuntimeMinVersion 2.7.0.0 [-Platform x64] [-OutputDir <folder>]`. It packages the files the build staged, and refuses a self-contained build. The Store signs the package, so it needn't be signed. When installed from the Store, RadPad keeps its settings in its package's data folder (`%LOCALAPPDATA%\Packages\<package>\LocalState`) rather than `%LOCALAPPDATA%\RadPad`, and Windows removes them on uninstall. The package turns off Windows' redirection of writes to AppData, so files RadPad creates there (other programs' configuration, say) go to the real location; this uses the restricted `unvirtualizedResources` capability, which Partner Center asks you to justify when submitting.
-
-The version is set in `RadPad/Version.h`, and only there. It's used for the exe's version (shown in Explorer under Properties > Details), the About box and the installer. `RADPAD_VERSION_PRERELEASE` adds a label such as `-beta` (`""` for a release); the version resource's numbers and the MSIX version are numbers only, so they leave it out.
-
 ## Features
 - Tabs in the title bar: new (Ctrl+N / Ctrl+T / +), close (Ctrl+W, Ctrl+F4), switch to recently used tabs (Ctrl+Tab goes to the previous tab; hold Ctrl and press Tab again to go further back, Ctrl+Shift+Tab to go the other way), jump to a tab (Ctrl+1..9), reorder by dragging
 - Right-click a tab to copy its file name or full path, open its folder in Explorer with the file selected, or close it, the other tabs, or the tabs to its right
@@ -100,47 +44,30 @@ The version is set in `RadPad/Version.h`, and only there. It's used for the exe'
 - Unsaved work survives crashes and restarts. Each window keeps a copy of its tabs on disk, unsaved changes and undo history included, updated a few seconds after each change; closing the window normally deletes it. When Windows shuts down, restarts or signs out, or an installer closes RadPad, the copy is brought up to date and the settings are saved. Windows starts RadPad again afterwards if **Settings > Accounts > Sign-in options > Automatically save my restartable apps** is on. Otherwise, and after RadPad crashes or is ended, or the power goes, the next RadPad you start brings the tabs back, with one window for each window that was open. At most the last few seconds of typing can be lost. Each window goes back to its position and size, maximized or minimized if it was, and to the virtual desktop it was on if that desktop still exists. Blank new tabs aren't kept. The copies are kept in a `Sessions` folder in RadPad's data folder (see `MainWindow.Session.cpp`).
 - Settings and the recent files list are saved to `%LOCALAPPDATA%\RadPad\settings.ini` (UTF-16, so paths in any language are kept)
 
-## Crash log
+## Colour themes
+**View > Color theme** picks the colours used for syntax highlighting. Each theme is a JSON file, loaded at startup from:
 
-If RadPad hits an unexpected error, it adds a report to `crash.log` in the same folder as `settings.ini` (`%LOCALAPPDATA%\RadPad`, or `%LOCALAPPDATA%\Packages\<package>\LocalState` when installed from the Store), and shows a message box with the error and the log's location before closing. Each report records:
-- the time, error message and HRESULT;
-- the exe path, RadPad version, build type and compile time, whether it's running from the MSIX package, and the command line;
-- the Windows version;
-- the Windows App SDK version RadPad was built with and the runtime version it's using;
-- where `Microsoft.UI.Xaml.dll` was loaded from: the app folder for self-contained builds, the shared runtime for `ReleaseShared`.
+1. `Themes` next to `RadPad.exe`: the built-in themes.
+2. `%LOCALAPPDATA%\RadPad\Themes`: your own. **View > Color theme > Open themes folder** opens it.
 
-This is the first thing to look at when RadPad fails on another PC. Run `RadPad.exe --test-crash` to check that logging works there: it fails on purpose at startup.
+A theme with the same `name` as a built-in one replaces it. Use **Reload themes** to apply edits without restarting. Files that can't be loaded are listed in a message, with the reason.
 
-- When a debugger is attached, it breaks into the debugger instead of showing the message box. The report is still written.
-- Set the environment variable `RADPAD_NO_CRASH_DIALOG=1` to skip the message box, for example in automated tests.
-- Only errors WinUI reports as unhandled are caught. Some failures end the process before RadPad can react, such as a crash in native code or the Windows App Runtime failing to load.
-- Unsaved changes are lost, as before.
+A theme has a `light` set of colours, a `dark` set, or both. With both, the editor follows Windows' light or dark mode. With only one, that set is used in either mode, and if the app's mode doesn't match it, the editor switches to match so the cursor and selection stay visible.
 
-## Source layout
-| File | Purpose |
-|---|---|
-| `MainWindow.xaml` / `.h` / `.cpp` | The main window's layout and class; `MainWindow.xaml.cpp` has start-up, keyboard handling, the title and status bar, editor settings, zoom, drag and drop and settings |
-| `MainWindow.<area>.cpp` | The rest of `MainWindow`, one file per area: `Documents`, `Tabs`, `RecentFiles`, `Commands`, `Editing` (indentation, brackets, paste, undo), `Find`, `Highlighting` (also languages and colour themes), `Overlay` (whitespace, invisible character and wrap markers), `Tools`, `Output` (the output panel), `Session` (autosaving and restoring tabs) and `Dialogs` |
-| `MainWindowHelpers.h` | Constants and helper functions shared by the `MainWindow*.cpp` files |
-| `TextFile.h` / `.cpp` | File loading and saving, encoding and line-ending handling |
-| `CrashLog.h` / `.cpp` | Writes unhandled-error reports to `crash.log` and shows the error message box |
-| `Instance.h` / `.cpp` | Sends command-line files to a window already open on the current virtual desktop |
-| `Syntax.h` / `.cpp` | Loads the language definitions, detects a file's language and tokenizes text for highlighting |
-| `SyntaxCode.cpp`, `SyntaxMarkup.cpp`, `SyntaxSimple.cpp`, `SyntaxMarkdown.cpp` | The tokenizers: code (driven by the definitions), XML/HTML and CSS, batch and INI, and Markdown. `SyntaxInternal.h` has what they share |
-| `Languages/*.json` | The built-in language definitions, copied to the output's `Languages` folder |
-| `Themes.h` / `.cpp` | Loads the colour themes and picks the colours for the app's light or dark mode |
-| `Themes/*.json` | The built-in colour themes, copied to the output's `Themes` folder |
-| `Tools.h` / `.cpp` | Loads the user's external tools and runs them on the current file |
-| `App.xaml` / `.cpp` | Application entry point |
-| `RadPad.ico` / `RadPad.rc` | App icon (16–256 px), compiled into the exe and set on the window |
-| `tools/MakeIcon.ps1` | Draws the icon. Run `powershell -File tools/MakeIcon.ps1 -OutIco RadPad/RadPad.ico` after changing it, and copy its 256-pixel preview (`-PreviewDir <folder>`, `icon_256.png`) to `docs/icon.png` for this README |
-| `Version.h` | RadPad's version number, used by the exe's version resource, the About box and the installer |
-| `installer/RadPad.iss` | The Inno Setup installer script, built after a Release or ReleaseShared build if Inno Setup is installed |
+```json
+{
+  "name": "Paper",
+  "light": {
+    "background": "#FFFFFF",
+    "text": "#333333",
+    "comment": "#999999",
+    "keyword": "#0055AA",
+    "string": "#AA5500"
+  }
+}
+```
 
-## How highlighting works
-Each tab's editor is a `RichEditBox` used as a plain-text editor. After each edit, `Syntax.cpp` tokenizes the whole document, then `MainWindow` recolours only the characters whose colour changed, and only in and near the visible part of the document. More is coloured as you scroll. Colouring a range is slow in RichEdit, so this keeps typing and opening large files responsive.
-
-RichEditBox's own undo is turned off because it also records formatting changes, which would make Ctrl+Z undo colours. `MainWindow` keeps its own undo history of text edits instead, grouping typing and deletions by word. For the same reason, paste always inserts plain text.
+Colours are written `#RRGGBB`. The colour names are `text`, `comment`, `keyword`, `type`, `string`, `number`, `preprocessor`, `tag`, `attribute`, `variable`, `property`, `macro`, `bracket1` to `bracket3` (the rainbow bracket colours), `escape` (escape sequences in strings, such as `\n`), and the 16 ANSI colours for Log files: `ansiBlack`, `ansiRed`, `ansiGreen`, `ansiYellow`, `ansiBlue`, `ansiMagenta`, `ansiCyan`, `ansiWhite` and the same with `Bright` (`ansiBrightBlack` to `ansiBrightWhite`). Any left out use the `text` colour, except `macro`, which uses the `preprocessor` colour, `escape`, which uses the `string` colour, and the bracket and ANSI colours, which use VS Code's. `background` is optional: without it the editor keeps the app's background, unless the set is used in the other mode, when it's white for a light set and dark grey for a dark one.
 
 ## Adding or changing a language
 Each language is a JSON file. RadPad loads them at startup from two folders:
@@ -198,31 +125,6 @@ Lists such as `keywords` can be either an array of strings or a single string of
 | `scriptLanguage`, `styleLanguage` | Markup only: names of the languages used inside `<script>` and `<style>` elements. |
 
 Colours come from the token kinds (keyword, type, string, comment and so on) and the colour theme. They can't be set per language.
-
-## Colour themes
-**View > Color theme** picks the colours used for syntax highlighting. Each theme is a JSON file, loaded at startup from:
-
-1. `Themes` next to `RadPad.exe`: the built-in themes.
-2. `%LOCALAPPDATA%\RadPad\Themes`: your own. **View > Color theme > Open themes folder** opens it.
-
-A theme with the same `name` as a built-in one replaces it. Use **Reload themes** to apply edits without restarting. Files that can't be loaded are listed in a message, with the reason.
-
-A theme has a `light` set of colours, a `dark` set, or both. With both, the editor follows Windows' light or dark mode. With only one, that set is used in either mode, and if the app's mode doesn't match it, the editor switches to match so the cursor and selection stay visible.
-
-```json
-{
-  "name": "Paper",
-  "light": {
-    "background": "#FFFFFF",
-    "text": "#333333",
-    "comment": "#999999",
-    "keyword": "#0055AA",
-    "string": "#AA5500"
-  }
-}
-```
-
-Colours are written `#RRGGBB`. The colour names are `text`, `comment`, `keyword`, `type`, `string`, `number`, `preprocessor`, `tag`, `attribute`, `variable`, `property`, `macro`, `bracket1` to `bracket3` (the rainbow bracket colours), `escape` (escape sequences in strings, such as `\n`), and the 16 ANSI colours for Log files: `ansiBlack`, `ansiRed`, `ansiGreen`, `ansiYellow`, `ansiBlue`, `ansiMagenta`, `ansiCyan`, `ansiWhite` and the same with `Bright` (`ansiBrightBlack` to `ansiBrightWhite`). Any left out use the `text` colour, except `macro`, which uses the `preprocessor` colour, `escape`, which uses the `string` colour, and the bracket and ANSI colours, which use VS Code's. `background` is optional: without it the editor keeps the app's background, unless the set is used in the other mode, when it's white for a light set and dark grey for a dark one.
 
 ## External tools
 The **Tools** menu runs other programs on the current file. They're listed in `%LOCALAPPDATA%\RadPad\tools.json`; **Tools > Edit tools** opens it in a tab, creating it with a few examples the first time (Show in Explorer, Command prompt here and Search Google). Saving it updates the menu straight away, and mistakes are reported in a message.
@@ -283,3 +185,101 @@ A tool with `"output": "panel"` runs through `cmd.exe` with no window and nothin
 Colours a tool sets with ANSI escape codes are shown as a terminal would: the codes are taken out and the text after a colour code takes that colour, from the colour theme's 16 ANSI colours (see Colour themes; a theme made only for the other light or dark mode uses Visual Studio's instead, as the panel keeps the app's background). Only the text colour is shown, as for Log files. Many programs only write colours to a console, not to the panel; they usually have an option to write them anyway, such as `--color=always`, or follow `FORCE_COLOR=1`.
 
 Double-clicking a line of output, or pressing Enter on it, opens the file it names at that line and column. RadPad recognises `file(line,column):` (Microsoft compilers and MSBuild), `file:line:column:` (gcc, clang, Rust, TypeScript, `grep -n` and many others) and Python's `File "file", line n`, plus the tool's own `errorPattern`. A relative file name is looked for in the folder the tool ran in, then beside the current file. If neither exists, the status bar says so. The panel keeps about the last million characters of output.
+
+## Crash log
+
+If RadPad hits an unexpected error, it adds a report to `crash.log` in the same folder as `settings.ini` (`%LOCALAPPDATA%\RadPad`, or `%LOCALAPPDATA%\Packages\<package>\LocalState` when installed from the Store), and shows a message box with the error and the log's location before closing. Each report records:
+- the time, error message and HRESULT;
+- the exe path, RadPad version, build type and compile time, whether it's running from the MSIX package, and the command line;
+- the Windows version;
+- the Windows App SDK version RadPad was built with and the runtime version it's using;
+- where `Microsoft.UI.Xaml.dll` was loaded from: the app folder for self-contained builds, the shared runtime for `ReleaseShared`.
+
+This is the first thing to look at when RadPad fails on another PC. Run `RadPad.exe --test-crash` to check that logging works there: it fails on purpose at startup.
+
+- When a debugger is attached, it breaks into the debugger instead of showing the message box. The report is still written.
+- Set the environment variable `RADPAD_NO_CRASH_DIALOG=1` to skip the message box, for example in automated tests.
+- Only errors WinUI reports as unhandled are caught. Some failures end the process before RadPad can react, such as a crash in native code or the Windows App Runtime failing to load.
+- Unsaved changes are lost, as before.
+
+## Requirements
+- Visual Studio 2022 with **Desktop development with C++** and **WinUI application development** (including *C++ WinUI app development tools*)
+- Windows 10 1809 or later
+
+## Build and run
+Open `RadPad.sln`, choose a platform (x64 / x86 / ARM64), and press F5. NuGet packages restore automatically.
+The app is **unpackaged**: it runs straight from the build folder, with no MSIX install. Debug and Release builds are also **self-contained**: the Windows App SDK runtime ships next to `RadPad.exe`.
+
+### Self-contained vs. shared runtime
+
+There are two kinds of build. They come from separate configurations because the setting changes the startup code compiled into the exe.
+
+| Configuration | Windows App SDK runtime | Needs on the target PC |
+| --- | --- | --- |
+| `Debug`, `Release` | **Self-contained**: the runtime DLLs are copied next to `RadPad.exe` | Nothing |
+| `ReleaseShared` | **Framework-dependent**: uses the shared Windows App Runtime installed on the PC, so the output is much smaller | Windows App Runtime **2.7 or a later 2.x** |
+
+The `ReleaseShared` build finds the installed runtime at startup. If no suitable version is installed, it shows a prompt offering to download it. The runtime is shared by all apps that use it and is updated independently of RadPad. Users can install it with Microsoft's Windows App Runtime installer (from the Windows App SDK downloads page), and many PCs already have it.
+
+Pick **ReleaseShared** in Visual Studio's configuration drop-down, or from a command line:
+
+```
+msbuild RadPad.sln -p:Configuration=ReleaseShared -p:Platform=x64
+```
+
+## Packaging
+Every **Release** build also creates `dist\RadPad-<platform>-full.zip` (e.g. `dist\RadPad-x64-full.zip`). It contains a `RadPad` folder with everything needed to run the app, including the Visual C++ runtime DLLs it uses, so it runs on any Windows 10 or 11 PC without installing anything else. Unzip it anywhere and run `RadPad.exe`. The zip, and the installer and MSIX below, have only the files needed to run. The build copies those to `dist\package\<platform><configuration>\RadPad` (e.g. `dist\package\x64Release\RadPad`) and makes them from there. They leave out debug symbols and other build by-products, the WebView2 files (RadPad doesn't use WebView2), and the parts of the Windows App SDK runtime for features RadPad doesn't use: WinUI's date and time pickers, the metadata for SDK APIs such as notifications, background tasks, app lifecycle, file pickers and deployment, and restarting the app. The self-contained build also leaves out the bootstrapper, which only the framework build uses to find the shared runtime. WinUI's translations stay in, so its built-in text, such as the editor's right-click menu, follows the Windows display language. These are listed in `PackageExclude` in `RadPad.vcxproj`; if RadPad starts using one of those features, take its files off the list (and out of `[InstallDelete]` in `installer\RadPad.iss`, which removes them when upgrading an earlier install). The Windows App SDK comes as separate NuGet packages, and RadPad references only the ones it needs (see `packages.config`), so the SDK's Windows AI, widgets and other parts aren't built at all.
+
+A **ReleaseShared** build creates `dist\RadPad-<platform>.zip` and `dist\RadPad-<platform>-setup.exe` instead, which need the Windows App Runtime (see above), and the Store's MSIX (see below).
+
+GitHub builds Release and ReleaseShared, x64 and ARM64, on every push and pull request (`.github/workflows/build.yml`). Each run's page lists the zips and installers, and for ReleaseShared the MSIX files, as artifacts. Each file is its own artifact, so downloading one gives the file itself, not a zip containing it. To publish a release, set the version in `RadPad/Version.h`, commit, then tag and push the tag (`git tag v1.2.3`, `git push origin v1.2.3`): the build then creates a GitHub release with notes from the changes since the last tag and the zips and installers attached. It fails if the tag doesn't match `Version.h`. A version with a pre-release label, such as `v1.1.0-beta`, is published as a GitHub pre-release.
+
+If [Inno Setup 6.3 or later](https://jrsoftware.org/isinfo.php) is installed, a Release build also creates an installer, `dist\RadPad-<platform>-full-setup.exe`, from `installer\RadPad.iss`. It:
+
+- installs for the current user without administrator rights, into `%LOCALAPPDATA%\Programs\RadPad` (or for all users, if chosen);
+- adds a Start menu shortcut, and optionally a desktop shortcut;
+- adds RadPad to **Open with** for text files and the file types of the built-in languages, without becoming their default program;
+- optionally adds **Edit with RadPad** to every file's right-click menu;
+- installs over an earlier version, closing RadPad first, and has an uninstaller (settings in `%LOCALAPPDATA%\RadPad` are kept);
+- takes its version from `RadPad.exe` (set in `RadPad\Version.h`).
+
+To build the installer by hand after a Release build, run Inno Setup's `ISCC.exe` with the staged files, e.g. from the repository root: `ISCC installer\RadPad.iss /DPlatform=x64 /DSourceDir=%CD%\dist\package\x64Release\RadPad`.
+
+A ReleaseShared build makes `dist\RadPad-<platform>-setup.exe` the same way, for the version that uses the shared Windows App Runtime. It installs to the same place as the self-contained installer, so either one replaces the other: installing one variant over the other uninstalls the other first, so none of its files are left behind. If the PC doesn't have the Windows App Runtime that RadPad was built with, the installer's options include downloading and installing it (about 120 MB), ticked. With that option, clicking Install downloads Microsoft's runtime installer for that release and runs it quietly before installing RadPad. Silent installs do this too, unless `/TASKS` leaves out `runtime`. If the download or install fails, the installer asks whether to install RadPad anyway; silent installs go ahead. Without the runtime, RadPad offers the download when it starts. The build reads the runtime release, its package name and the minimum version from the Windows App SDK's Runtime NuGet package, named by `WindowsAppSdkRuntimePackage` in `RadPad.vcxproj`, so update that property when you update the SDK.
+
+Build options:
+
+- `/p:CreateZipPackage=false` skips the zip, and `/p:CreateZipPackage=true` makes one from another configuration.
+- `/p:CreateInstaller=false` skips the installer, and `/p:InnoSetupCompiler=<path to ISCC.exe>` uses an Inno Setup installed somewhere unusual.
+- `/p:CreateMsix=false` skips the MSIX.
+- The steps are the `CopyVCRuntime`, `CreateZipPackage`, `CreateInstaller` and `CreateMsix` targets at the end of `RadPad.vcxproj`.
+
+For the Microsoft Store, a ReleaseShared build also packages the app as `dist\RadPad-<platform>.msix`, using `tools\MakeMsix.ps1` and the manifest in `installer\msix\AppxManifest.xml`. The package holds the framework build, about 1 MB, and declares a dependency on Microsoft's Windows App Runtime package, which Windows and the Store install with RadPad when the PC doesn't have it. The build passes the package name and minimum version, read from the Windows App SDK it was built with. Inside the package, the bootstrapper does nothing, as the dependency already provides the runtime. It needs the identity values from the app's Product identity page in Partner Center, set as `MsixIdentityName`, `MsixPublisher` (`CN=...`) and `MsixPublisherDisplayName` in `RadPad.vcxproj` or passed with `/p:`; until then no MSIX is built. The script can also be run by hand after a ReleaseShared build: `powershell -File tools\MakeMsix.ps1 -IdentityName <name> -Publisher "CN=..." -PublisherDisplayName <name> -RuntimePackage Microsoft.WindowsAppRuntime.2 -RuntimeMinVersion 2.7.0.0 [-Platform x64] [-OutputDir <folder>]`. It packages the files the build staged, and refuses a self-contained build. The Store signs the package, so it needn't be signed. When installed from the Store, RadPad keeps its settings in its package's data folder (`%LOCALAPPDATA%\Packages\<package>\LocalState`) rather than `%LOCALAPPDATA%\RadPad`, and Windows removes them on uninstall. The package turns off Windows' redirection of writes to AppData, so files RadPad creates there (other programs' configuration, say) go to the real location; this uses the restricted `unvirtualizedResources` capability, which Partner Center asks you to justify when submitting.
+
+The version is set in `RadPad/Version.h`, and only there. It's used for the exe's version (shown in Explorer under Properties > Details), the About box and the installer. `RADPAD_VERSION_PRERELEASE` adds a label such as `-beta` (`""` for a release); the version resource's numbers and the MSIX version are numbers only, so they leave it out.
+
+## Source layout
+| File | Purpose |
+|---|---|
+| `MainWindow.xaml` / `.h` / `.cpp` | The main window's layout and class; `MainWindow.xaml.cpp` has start-up, keyboard handling, the title and status bar, editor settings, zoom, drag and drop and settings |
+| `MainWindow.<area>.cpp` | The rest of `MainWindow`, one file per area: `Documents`, `Tabs`, `RecentFiles`, `Commands`, `Editing` (indentation, brackets, paste, undo), `Find`, `Highlighting` (also languages and colour themes), `Overlay` (whitespace, invisible character and wrap markers), `Tools`, `Output` (the output panel), `Session` (autosaving and restoring tabs) and `Dialogs` |
+| `MainWindowHelpers.h` | Constants and helper functions shared by the `MainWindow*.cpp` files |
+| `TextFile.h` / `.cpp` | File loading and saving, encoding and line-ending handling |
+| `CrashLog.h` / `.cpp` | Writes unhandled-error reports to `crash.log` and shows the error message box |
+| `Instance.h` / `.cpp` | Sends command-line files to a window already open on the current virtual desktop |
+| `Syntax.h` / `.cpp` | Loads the language definitions, detects a file's language and tokenizes text for highlighting |
+| `SyntaxCode.cpp`, `SyntaxMarkup.cpp`, `SyntaxSimple.cpp`, `SyntaxMarkdown.cpp` | The tokenizers: code (driven by the definitions), XML/HTML and CSS, batch and INI, and Markdown. `SyntaxInternal.h` has what they share |
+| `Languages/*.json` | The built-in language definitions, copied to the output's `Languages` folder |
+| `Themes.h` / `.cpp` | Loads the colour themes and picks the colours for the app's light or dark mode |
+| `Themes/*.json` | The built-in colour themes, copied to the output's `Themes` folder |
+| `Tools.h` / `.cpp` | Loads the user's external tools and runs them on the current file |
+| `App.xaml` / `.cpp` | Application entry point |
+| `RadPad.ico` / `RadPad.rc` | App icon (16–256 px), compiled into the exe and set on the window |
+| `tools/MakeIcon.ps1` | Draws the icon. Run `powershell -File tools/MakeIcon.ps1 -OutIco RadPad/RadPad.ico` after changing it, and copy its 256-pixel preview (`-PreviewDir <folder>`, `icon_256.png`) to `docs/icon.png` for this README |
+| `Version.h` | RadPad's version number, used by the exe's version resource, the About box and the installer |
+| `installer/RadPad.iss` | The Inno Setup installer script, built after a Release or ReleaseShared build if Inno Setup is installed |
+
+## How highlighting works
+Each tab's editor is a `RichEditBox` used as a plain-text editor. After each edit, `Syntax.cpp` tokenizes the whole document, then `MainWindow` recolours only the characters whose colour changed, and only in and near the visible part of the document. More is coloured as you scroll. Colouring a range is slow in RichEdit, so this keeps typing and opening large files responsive.
+
+RichEditBox's own undo is turned off because it also records formatting changes, which would make Ctrl+Z undo colours. `MainWindow` keeps its own undo history of text edits instead, grouping typing and deletions by word. For the same reason, paste always inserts plain text.
