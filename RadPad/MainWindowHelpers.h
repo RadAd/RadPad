@@ -1031,6 +1031,9 @@ namespace mainwindow
             check_hresult(dialog->SetFileTypes(static_cast<UINT>(m_specs.size()), m_specs.data()));
         }
 
+        // 1-based index of the All Files entry, as IFileDialog::SetFileTypeIndex expects.
+        static constexpr UINT AllFilesIndex = 2;
+
         // 1-based index of the entry for a language, as IFileDialog::SetFileTypeIndex expects;
         // Text Documents for plain text or a language without an entry.
         UINT IndexOf(syntax::LanguageId language) const
@@ -1110,6 +1113,7 @@ namespace mainwindow
         FileTypeFilters filters;
         auto dialog = create_instance<IFileOpenDialog>(CLSID_FileOpenDialog);
         filters.Apply(dialog.get());
+        check_hresult(dialog->SetFileTypeIndex(FileTypeFilters::AllFilesIndex));
         FILEOPENDIALOGOPTIONS options{};
         check_hresult(dialog->GetOptions(&options));
         // Not FOS_FORCEFILESYSTEM, so files inside zip files can be chosen too. FOS_ALLNONSTORAGEITEMS, as without it
