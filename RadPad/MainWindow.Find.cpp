@@ -432,7 +432,7 @@ namespace winrt::RadPad::implementation
         {
             return;
         }
-        CheckBox option{ nullptr };
+        Primitives::ToggleButton option{ nullptr };
         switch (e.Key())
         {
         case VirtualKey::C: option = MatchCaseCheck(); break;

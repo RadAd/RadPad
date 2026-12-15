@@ -345,18 +345,31 @@
                         <Button Click="FindNext_Click" ToolTipService.ToolTip="Find next (F3)" AutomationProperties.Name="Find next">
                             <FontIcon Glyph="&#xE74B;" FontSize="14" />
                         </Button>
-                        <CheckBox x:Name="MatchCaseCheck" Content="Match case" MinWidth="0" Margin="12,0,0,0" Click="FindOption_Click"
-                                  ToolTipService.ToolTip="Match case (Alt+C)" AutomationProperties.AcceleratorKey="Alt+C" />
-                        <CheckBox x:Name="WholeWordCheck" Content="Whole word" MinWidth="0" Click="FindOption_Click"
-                                  AutomationProperties.AcceleratorKey="Alt+O" ToolTipService.ToolTip="Whole word (Alt+O): only matches with no letter, digit or underscore just before or after them" />
-                        <CheckBox x:Name="RegexCheck" Content="Regular expression" MinWidth="0" Click="FindOption_Click"
-                                  AutomationProperties.AcceleratorKey="Alt+R" ToolTipService.ToolTip="Regular expression (Alt+R): JavaScript-style patterns. ^ and $ match at line starts and ends, \n matches a line break. In the replacement, $1 inserts a group and \n a line break." />
-                        <CheckBox x:Name="WrapAroundCheck" Content="Wrap around" MinWidth="0" IsChecked="True" Click="FindOption_Click"
-                                  ToolTipService.ToolTip="Wrap around (Alt+W)" AutomationProperties.AcceleratorKey="Alt+W" />
-                        <CheckBox x:Name="IncrementalCheck" Content="Incremental" MinWidth="0" Click="FindOption_Click"
-                                  AutomationProperties.AcceleratorKey="Alt+I" ToolTipService.ToolTip="Incremental (Alt+I): find as you type, from where the search started. F3 and Enter go on to the next match." />
-                        <CheckBox x:Name="HighlightAllCheck" Content="Highlight all" MinWidth="0" IsChecked="True" Click="FindOption_Click"
-                                  ToolTipService.ToolTip="Highlight all (Alt+H): shade every match in view while the find panel is open" AutomationProperties.AcceleratorKey="Alt+H" />
+                        <!-- The find options, as toggle buttons showing a glyph; the tooltips name them. -->
+                        <ToggleButton x:Name="MatchCaseCheck" Margin="12,0,0,0" Click="FindOption_Click" AutomationProperties.Name="Match case"
+                                      ToolTipService.ToolTip="Match case (Alt+C)" AutomationProperties.AcceleratorKey="Alt+C">
+                            <TextBlock Text="Aa" FontSize="14" />
+                        </ToggleButton>
+                        <ToggleButton x:Name="WholeWordCheck" Click="FindOption_Click" AutomationProperties.Name="Whole word"
+                                      AutomationProperties.AcceleratorKey="Alt+O" ToolTipService.ToolTip="Whole word (Alt+O): only matches with no letter, digit or underscore just before or after them">
+                            <TextBlock Text="ab" FontSize="14" TextDecorations="Underline" />
+                        </ToggleButton>
+                        <ToggleButton x:Name="RegexCheck" Click="FindOption_Click" AutomationProperties.Name="Regular expression"
+                                      AutomationProperties.AcceleratorKey="Alt+R" ToolTipService.ToolTip="Regular expression (Alt+R): JavaScript-style patterns. ^ and $ match at line starts and ends, \n matches a line break. In the replacement, $1 inserts a group and \n a line break.">
+                            <TextBlock Text=".*" FontSize="14" FontFamily="Consolas" />
+                        </ToggleButton>
+                        <ToggleButton x:Name="WrapAroundCheck" IsChecked="True" Click="FindOption_Click" AutomationProperties.Name="Wrap around"
+                                      ToolTipService.ToolTip="Wrap around (Alt+W)" AutomationProperties.AcceleratorKey="Alt+W">
+                            <FontIcon Glyph="&#xE8EE;" FontSize="14" />
+                        </ToggleButton>
+                        <ToggleButton x:Name="IncrementalCheck" Click="FindOption_Click" AutomationProperties.Name="Incremental"
+                                      AutomationProperties.AcceleratorKey="Alt+I" ToolTipService.ToolTip="Incremental (Alt+I): find as you type, from where the search started. F3 and Enter go on to the next match.">
+                            <FontIcon Glyph="&#xE765;" FontSize="14" />
+                        </ToggleButton>
+                        <ToggleButton x:Name="HighlightAllCheck" IsChecked="True" Click="FindOption_Click" AutomationProperties.Name="Highlight all"
+                                      ToolTipService.ToolTip="Highlight all (Alt+H): shade every match in view while the find panel is open" AutomationProperties.AcceleratorKey="Alt+H">
+                            <FontIcon Glyph="&#xE7E6;" FontSize="14" />
+                        </ToggleButton>
                     </StackPanel>
                     <Button Grid.Column="2" Click="CloseFind_Click" ToolTipService.ToolTip="Close (Esc)" AutomationProperties.Name="Close find">
                         <FontIcon Glyph="&#xE711;" FontSize="14" />
