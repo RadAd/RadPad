@@ -283,6 +283,32 @@ namespace winrt::RadPad::implementation
         return true;
     }
 
+    bool MainWindow::SelectToLineEnd(RichEditBox const& editor)
+    {
+        // Shift+End extends the selection to the end of the line, but not over its line break, which
+        // RichEditBox's own Shift+End takes in. Returns false to leave the key to the editor.
+        auto selection = editor.Document().Selection();
+        bool startActive = (selection.Options() & Microsoft::UI::Text::SelectionOptions::StartActive) == Microsoft::UI::Text::SelectionOptions::StartActive;
+        int caret = startActive ? selection.StartPosition() : selection.EndPosition();
+        int anchor = startActive ? selection.EndPosition() : selection.StartPosition();
+
+        auto text = EditorText(editor);
+        auto position = std::min(static_cast<size_t>(std::max(caret, 0)), text.size());
+        size_t lineEnd = text.find(L'\r', position);
+        lineEnd = lineEnd == std::wstring::npos ? text.size() : lineEnd;
+
+        // On an earlier row of a wrapped line, End goes to the end of that row, as usual.
+        auto row = editor.Document().GetRange(caret, caret);
+        row.Expand(Microsoft::UI::Text::TextRangeUnit::Line);
+        if (row.EndPosition() < static_cast<int>(lineEnd))
+        {
+            return false;
+        }
+
+        selection.SetRange(anchor, static_cast<int>(lineEnd));
+        return true;
+    }
+
     bool MainWindow::SelectionSpansLines(RichEditBox const& editor)
     {
         auto selection = editor.Document().Selection();

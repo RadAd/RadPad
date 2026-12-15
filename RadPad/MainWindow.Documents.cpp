@@ -195,6 +195,12 @@ namespace winrt::RadPad::implementation
                 e.Handled(true);
                 return;
             }
+            // Shift+End selects to the end of the line, without the line break.
+            if (key == VK_END && shift && !ctrl && !alt && d && SelectToLineEnd(d->Editor))
+            {
+                e.Handled(true);
+                return;
+            }
             // Undo and redo use our own history (see Document::UndoStack).
             bool undo = (ctrl && !alt && key == 'Z') || (alt && !ctrl && !shift && key == VK_BACK);
             bool redo = ctrl && !alt && (key == 'Y' || (shift && key == 'Z'));
