@@ -419,11 +419,6 @@ namespace syntax
         return patterns;
     }
 
-    bool UsesAnsiColors(LanguageId language)
-    {
-        return language > PlainText && language < LanguageCount() && Languages().Languages[language].Kind == Tokenizer::Ansi;
-    }
-
     void Classify(LanguageId language, std::wstring_view text, std::vector<TokenKind>& kinds, bool rainbowBrackets)
     {
         RainbowBrackets() = rainbowBrackets;

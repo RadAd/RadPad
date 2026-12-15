@@ -449,9 +449,7 @@ namespace winrt::RadPad::implementation
         //  - anything else with room for it (a non-breaking space, say) is an outlined box;
         //  - a character with no width (a zero-width space, a direction mark) is a thin bar between its neighbours.
         // The status bar names the character after the caret (UpdateCaretPosition).
-        // In a language coloured by ANSI escape codes (Log), ESC starts each code, which is dimmed instead.
-        bool ansi = syntax::UsesAnsiColors(doc->Language);
-        auto marked = [ansi](wchar_t c) { return !InvisibleCharacterName(c).empty() && !(ansi && c == L'\x1B'); };
+        auto marked = [](wchar_t c) { return !InvisibleCharacterName(c).empty(); };
         auto text = EditorText(doc->Editor);
         if (std::none_of(text.begin(), text.end(), marked))
         {

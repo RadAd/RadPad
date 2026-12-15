@@ -66,9 +66,6 @@ namespace syntax
     // any whole file names. Empty for Plain text and for languages that list neither.
     std::vector<std::wstring> LanguagePatterns(LanguageId language);
 
-    // Whether the language colours text by the ANSI escape codes in it (the "ansi" tokenizer).
-    bool UsesAnsiColors(LanguageId language);
-
     // The text colour set by the ANSI escape codes read so far. Only the text colour is kept: bold makes the
     // eight normal colours bright, as most terminals do, and background colours, underlining and so on are
     // ignored. A 256-colour or RGB code takes the nearest of the 16 colours.
