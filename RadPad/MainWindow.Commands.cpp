@@ -42,8 +42,9 @@ namespace winrt::RadPad::implementation
 
     void MainWindow::FindOption_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        // Match case, Regular expression, Wrap around or Incremental in the find panel.
+        // Match case, Whole word, Regular expression, Wrap around, Incremental or Highlight all in the find panel.
         m_findMatchCase = IsChecked(MatchCaseCheck());
+        m_findWholeWord = IsChecked(WholeWordCheck());
         m_findRegex = IsChecked(RegexCheck());
         m_findWrapAround = IsChecked(WrapAroundCheck());
         m_findIncremental = IsChecked(IncrementalCheck());

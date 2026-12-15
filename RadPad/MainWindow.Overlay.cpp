@@ -306,14 +306,16 @@ namespace winrt::RadPad::implementation
         auto& cache = m_findMatches;
         std::wstring needle{ FindBox().Text() };
         bool matchCase = IsChecked(MatchCaseCheck());
+        bool wholeWord = IsChecked(WholeWordCheck());
         bool regex = IsChecked(RegexCheck());
-        if (cache.Text == text && cache.Needle == needle && cache.MatchCase == matchCase && cache.Regex == regex)
+        if (cache.Text == text && cache.Needle == needle && cache.MatchCase == matchCase && cache.WholeWord == wholeWord && cache.Regex == regex)
         {
             return cache.Matches;
         }
         cache.Text = text;
         cache.Needle = needle;
         cache.MatchCase = matchCase;
+        cache.WholeWord = wholeWord;
         cache.Regex = regex;
         cache.Matches.clear();
         if (needle.empty())
@@ -329,7 +331,8 @@ namespace winrt::RadPad::implementation
                 auto searchText = ForRegex(text);
                 for (std::wsregex_iterator it(searchText.cbegin(), searchText.cend(), pattern), end; it != end && cache.Matches.size() < MaxMatches; ++it)
                 {
-                    if (it->length(0) > 0) // an empty match (^, say) has nothing to shade
+                    // An empty match (^, say) has nothing to shade.
+                    if (it->length(0) > 0 && (!wholeWord || IsWholeWord(searchText, static_cast<size_t>(it->position(0)), static_cast<size_t>(it->length(0)))))
                     {
                         cache.Matches.emplace_back(static_cast<int>(it->position(0)), static_cast<int>(it->length(0)));
                     }
@@ -343,7 +346,7 @@ namespace winrt::RadPad::implementation
         }
         std::wstring haystack = matchCase ? text : ToLower(text);
         std::wstring key = matchCase ? needle : ToLower(needle);
-        for (size_t pos = haystack.find(key); pos != std::wstring::npos && cache.Matches.size() < MaxMatches; pos = haystack.find(key, pos + key.size()))
+        for (size_t pos = FindText(haystack, key, 0, true, wholeWord); pos != std::wstring::npos && cache.Matches.size() < MaxMatches; pos = FindText(haystack, key, pos + key.size(), true, wholeWord))
         {
             cache.Matches.emplace_back(static_cast<int>(pos), static_cast<int>(key.size()));
         }

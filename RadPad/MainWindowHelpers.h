@@ -279,20 +279,45 @@ namespace mainwindow
         return std::wstring(what.begin(), what.end());
     }
 
-    // The first match at or after from, as (position, length); the text before from still counts for ^ and \b.
-    inline std::optional<std::pair<size_t, size_t>> RegexSearch(std::wstring const& text, std::wregex const& pattern, size_t from)
+    // Whole word: the length characters at pos have no letter, digit or underscore just before or just after them.
+    inline bool IsWholeWord(std::wstring_view text, size_t pos, size_t length)
     {
-        if (from > text.size())
+        auto isWordChar = [](wchar_t c) { return iswalnum(c) || c == L'_'; };
+        return (pos == 0 || !isWordChar(text[pos - 1])) && (pos + length >= text.size() || !isWordChar(text[pos + length]));
+    }
+
+    // haystack.find (forward) or haystack.rfind (backward) from from, skipping matches that aren't whole words if
+    // wholeWord is set.
+    inline size_t FindText(std::wstring const& haystack, std::wstring const& needle, size_t from, bool forward, bool wholeWord)
+    {
+        size_t pos = forward ? haystack.find(needle, from) : haystack.rfind(needle, from);
+        while (pos != std::wstring::npos && wholeWord && !IsWholeWord(haystack, pos, needle.size()))
         {
-            return std::nullopt;
+            pos = forward ? haystack.find(needle, pos + 1) : pos > 0 ? haystack.rfind(needle, pos - 1) : std::wstring::npos;
         }
-        std::wsmatch match;
-        auto flags = from > 0 ? std::regex_constants::match_prev_avail : std::regex_constants::match_default;
-        if (!std::regex_search(text.cbegin() + from, text.cend(), match, pattern, flags))
+        return pos;
+    }
+
+    // The first match at or after from, as (position, length); the text before from still counts for ^ and \b.
+    // With wholeWord, matches that aren't whole words are skipped.
+    inline std::optional<std::pair<size_t, size_t>> RegexSearch(std::wstring const& text, std::wregex const& pattern, size_t from, bool wholeWord = false)
+    {
+        while (from <= text.size())
         {
-            return std::nullopt;
+            std::wsmatch match;
+            auto flags = from > 0 ? std::regex_constants::match_prev_avail : std::regex_constants::match_default;
+            if (!std::regex_search(text.cbegin() + from, text.cend(), match, pattern, flags))
+            {
+                return std::nullopt;
+            }
+            std::pair found{ from + static_cast<size_t>(match.position(0)), static_cast<size_t>(match.length(0)) };
+            if (!wholeWord || IsWholeWord(text, found.first, found.second))
+            {
+                return found;
+            }
+            from = found.first + 1;
         }
-        return std::pair{ from + static_cast<size_t>(match.position(0)), static_cast<size_t>(match.length(0)) };
+        return std::nullopt;
     }
 
     inline bool IsChecked(Primitives::ToggleButton const& toggle)

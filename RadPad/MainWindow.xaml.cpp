@@ -102,6 +102,7 @@ namespace winrt::RadPad::implementation
         InvisibleCharactersItem().IsChecked(m_showInvisibleCharacters);
         StatusBar().Visibility(m_statusBarVisible ? Visibility::Visible : Visibility::Collapsed);
         MatchCaseCheck().IsChecked(m_findMatchCase);
+        WholeWordCheck().IsChecked(m_findWholeWord);
         RegexCheck().IsChecked(m_findRegex);
         WrapAroundCheck().IsChecked(m_findWrapAround);
         IncrementalCheck().IsChecked(m_findIncremental);
@@ -739,6 +740,7 @@ namespace winrt::RadPad::implementation
         m_outputPanelVisible = GetPrivateProfileIntW(L"View", L"OutputPanel", 0, path.c_str()) != 0;
         m_outputPanelHeight = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"View", L"OutputPanelHeight", 200, path.c_str())), 60, 2000);
         m_findMatchCase = GetPrivateProfileIntW(L"Find", L"MatchCase", 0, path.c_str()) != 0;
+        m_findWholeWord = GetPrivateProfileIntW(L"Find", L"WholeWord", 0, path.c_str()) != 0;
         m_findRegex = GetPrivateProfileIntW(L"Find", L"RegularExpression", 0, path.c_str()) != 0;
         m_findWrapAround = GetPrivateProfileIntW(L"Find", L"WrapAround", 1, path.c_str()) != 0;
         m_findIncremental = GetPrivateProfileIntW(L"Find", L"Incremental", 0, path.c_str()) != 0;
@@ -778,6 +780,7 @@ namespace winrt::RadPad::implementation
             { L"View", L"OutputPanel", flag(m_outputPanelVisible) },
             { L"View", L"OutputPanelHeight", number(m_outputPanelHeight) },
             { L"Find", L"MatchCase", flag(m_findMatchCase) },
+            { L"Find", L"WholeWord", flag(m_findWholeWord) },
             { L"Find", L"RegularExpression", flag(m_findRegex) },
             { L"Find", L"WrapAround", flag(m_findWrapAround) },
             { L"Find", L"Incremental", flag(m_findIncremental) },

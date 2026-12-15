@@ -285,6 +285,7 @@ namespace winrt::RadPad::implementation
             std::wstring Text;
             std::wstring Needle;
             bool MatchCase{ false };
+            bool WholeWord{ false };
             bool Regex{ false };
             std::vector<std::pair<int, int>> Matches;
         } m_findMatches;
@@ -403,6 +404,7 @@ namespace winrt::RadPad::implementation
         bool m_showInvisibleCharacters{ true }; // View > Show invisible characters, for every tab
         // The find panel's options (settings, Find section), kept in step with its check boxes by FindOption_Click.
         bool m_findMatchCase{ false };
+        bool m_findWholeWord{ false };
         bool m_findRegex{ false };
         bool m_findWrapAround{ true };
         bool m_findIncremental{ false };

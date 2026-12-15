@@ -96,6 +96,7 @@ namespace winrt::RadPad::implementation
         }
 
         bool wrap = IsChecked(WrapAroundCheck());
+        bool wholeWord = IsChecked(WholeWordCheck());
         size_t start = static_cast<size_t>(SelectionStart(doc->Editor));
         size_t length = static_cast<size_t>(std::max(SelectionLength(doc->Editor), 0));
         size_t pos = std::wstring::npos;
@@ -114,15 +115,15 @@ namespace winrt::RadPad::implementation
             {
                 if (forward)
                 {
-                    match = RegexSearch(text, *pattern, start + length);
+                    match = RegexSearch(text, *pattern, start + length, wholeWord);
                     // An empty match (^, say) right where the caret is would be found again and again; move on.
                     if (match && length == 0 && match->first == start && match->second == 0)
                     {
-                        match = RegexSearch(text, *pattern, start + 1);
+                        match = RegexSearch(text, *pattern, start + 1, wholeWord);
                     }
                     if (!match && wrap)
                     {
-                        match = RegexSearch(text, *pattern, 0);
+                        match = RegexSearch(text, *pattern, 0, wholeWord);
                     }
                 }
                 else
@@ -132,6 +133,10 @@ namespace winrt::RadPad::implementation
                     for (std::wsregex_iterator it(text.cbegin(), text.cend(), *pattern), end; it != end; ++it)
                     {
                         std::pair<size_t, size_t> found{ static_cast<size_t>(it->position(0)), static_cast<size_t>(it->length(0)) };
+                        if (wholeWord && !IsWholeWord(text, found.first, found.second))
+                        {
+                            continue;
+                        }
                         if (found.first < start)
                         {
                             before = found;
@@ -162,18 +167,18 @@ namespace winrt::RadPad::implementation
             }
             if (forward)
             {
-                pos = haystack.find(needle, start + length);
+                pos = FindText(haystack, needle, start + length, true, wholeWord);
                 if (pos == std::wstring::npos && wrap)
                 {
-                    pos = haystack.find(needle);
+                    pos = FindText(haystack, needle, 0, true, wholeWord);
                 }
             }
             else
             {
-                pos = start > 0 ? haystack.rfind(needle, start - 1) : std::wstring::npos;
+                pos = start > 0 ? FindText(haystack, needle, start - 1, false, wholeWord) : std::wstring::npos;
                 if (pos == std::wstring::npos && wrap)
                 {
-                    pos = haystack.rfind(needle);
+                    pos = FindText(haystack, needle, std::wstring::npos, false, wholeWord);
                 }
             }
         }
@@ -239,6 +244,9 @@ namespace winrt::RadPad::implementation
         // its own undo step: the typing before it is recorded first, and neither it nor typing after joins it.
         UpdateHighlighting(doc, false);
         doc->StartNewUndoRecord = true;
+        size_t start = static_cast<size_t>(SelectionStart(doc->Editor));
+        size_t length = static_cast<size_t>(std::max(SelectionLength(doc->Editor), 0));
+        bool wholeWord = IsChecked(WholeWordCheck());
         if (IsChecked(RegexCheck()))
         {
             auto pattern = FindPattern();
@@ -247,14 +255,12 @@ namespace winrt::RadPad::implementation
                 return;
             }
             auto text = ForRegex(EditorText(doc->Editor));
-            size_t start = static_cast<size_t>(SelectionStart(doc->Editor));
-            size_t length = static_cast<size_t>(std::max(SelectionLength(doc->Editor), 0));
             try
             {
                 std::wsmatch match;
                 auto flags = std::regex_constants::match_continuous | (start > 0 ? std::regex_constants::match_prev_avail : std::regex_constants::match_default);
                 if (start <= text.size() && std::regex_search(text.cbegin() + start, text.cend(), match, *pattern, flags)
-                    && static_cast<size_t>(match.length(0)) == length)
+                    && static_cast<size_t>(match.length(0)) == length && (!wholeWord || IsWholeWord(text, start, length)))
                 {
                     auto replacement = match.format(ReplacementWithEscapes(ReplaceBox().Text()));
                     InsertText(doc->Editor, textfile::NormalizeLineBreaks(replacement));
@@ -270,7 +276,7 @@ namespace winrt::RadPad::implementation
         {
             std::wstring selected = SelectedText(doc->Editor);
             bool matches = IsChecked(MatchCaseCheck()) ? selected == needle : ToLower(selected) == ToLower(needle);
-            if (matches)
+            if (matches && (!wholeWord || IsWholeWord(EditorText(doc->Editor), start, length)))
             {
                 InsertText(doc->Editor, ReplaceBox().Text());
             }
@@ -297,6 +303,7 @@ namespace winrt::RadPad::implementation
         std::wstring text = EditorText(doc->Editor);
         std::wstring result;
         size_t count = 0;
+        bool wholeWord = IsChecked(WholeWordCheck());
         if (IsChecked(RegexCheck()))
         {
             auto pattern = FindPattern();
@@ -307,10 +314,34 @@ namespace winrt::RadPad::implementation
             try
             {
                 auto searchText = ForRegex(text);
-                count = static_cast<size_t>(std::distance(std::wsregex_iterator(searchText.cbegin(), searchText.cend(), *pattern), std::wsregex_iterator()));
-                if (count > 0)
+                if (!wholeWord)
                 {
-                    result = textfile::NormalizeLineBreaks(std::regex_replace(searchText, *pattern, ReplacementWithEscapes(ReplaceBox().Text())));
+                    count = static_cast<size_t>(std::distance(std::wsregex_iterator(searchText.cbegin(), searchText.cend(), *pattern), std::wsregex_iterator()));
+                    if (count > 0)
+                    {
+                        result = textfile::NormalizeLineBreaks(std::regex_replace(searchText, *pattern, ReplacementWithEscapes(ReplaceBox().Text())));
+                    }
+                }
+                else
+                {
+                    // regex_replace can't skip matches, so the whole-word ones are replaced one by one.
+                    auto replacement = ReplacementWithEscapes(ReplaceBox().Text());
+                    size_t last = 0;
+                    for (std::wsregex_iterator it(searchText.cbegin(), searchText.cend(), *pattern), end; it != end; ++it)
+                    {
+                        size_t pos = static_cast<size_t>(it->position(0));
+                        size_t length = static_cast<size_t>(it->length(0));
+                        if (!IsWholeWord(searchText, pos, length))
+                        {
+                            continue;
+                        }
+                        result.append(searchText, last, pos - last);
+                        result += it->format(replacement);
+                        last = pos + length;
+                        ++count;
+                    }
+                    result.append(searchText, last);
+                    result = textfile::NormalizeLineBreaks(result);
                 }
             }
             catch (std::regex_error const& e)
@@ -326,7 +357,7 @@ namespace winrt::RadPad::implementation
             std::wstring searchKey = matchCase ? needle : ToLower(needle);
             std::wstring replacement{ ReplaceBox().Text() };
             size_t last = 0;
-            for (size_t pos; (pos = searchText.find(searchKey, last)) != std::wstring::npos; last = pos + searchKey.size())
+            for (size_t pos; (pos = FindText(searchText, searchKey, last, true, wholeWord)) != std::wstring::npos; last = pos + searchKey.size())
             {
                 result.append(text, last, pos - last);
                 result += replacement;
@@ -396,7 +427,7 @@ namespace winrt::RadPad::implementation
 
     void MainWindow::FindPanel_PreviewKeyDown(IInspectable const&, KeyRoutedEventArgs const& e)
     {
-        // Alt+C, Alt+R, Alt+W, Alt+I and Alt+H toggle the find options while focus is anywhere in the find panel.
+        // Alt+C, Alt+O, Alt+R, Alt+W, Alt+I and Alt+H toggle the find options while focus is anywhere in the find panel.
         if (!IsKeyDown(VK_MENU) || IsKeyDown(VK_CONTROL) || IsKeyDown(VK_SHIFT))
         {
             return;
@@ -405,6 +436,7 @@ namespace winrt::RadPad::implementation
         switch (e.Key())
         {
         case VirtualKey::C: option = MatchCaseCheck(); break;
+        case VirtualKey::O: option = WholeWordCheck(); break;
         case VirtualKey::R: option = RegexCheck(); break;
         case VirtualKey::W: option = WrapAroundCheck(); break;
         case VirtualKey::I: option = IncrementalCheck(); break;
