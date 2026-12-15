@@ -339,6 +339,13 @@
                     </Grid.ColumnDefinitions>
                     <TextBox x:Name="FindBox" PlaceholderText="Find" KeyDown="FindBox_KeyDown" TextChanged="FindBox_TextChanged" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <StackPanel.Resources>
+                            <!-- The find options all one width, whatever their glyph. -->
+                            <Style TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+                                <Setter Property="Width" Value="36" />
+                                <Setter Property="Padding" Value="0,5,0,6" /> <!-- the default top and bottom, so the height is as before -->
+                            </Style>
+                        </StackPanel.Resources>
                         <Button Click="FindPrevious_Click" ToolTipService.ToolTip="Find previous (Shift+F3)" AutomationProperties.Name="Find previous">
                             <FontIcon Glyph="&#xE74A;" FontSize="14" />
                         </Button>
