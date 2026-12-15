@@ -9,7 +9,7 @@ namespace winrt::RadPad::implementation
         // With the caret next to a bracket (after it is checked first, then before), goes to just before
         // the matching one, so pressing again goes back. Elsewhere, goes to the closing bracket of the pair
         // the caret is inside. With select, selects from one bracket to the other instead. Brackets in
-        // strings and comments don't count, when the highlighter has told them apart.
+        // strings, comments and ANSI escape codes don't count, when the highlighter has told them apart.
         auto editor = doc->Editor;
         auto text = EditorText(editor);
         auto n = text.size();
@@ -17,7 +17,7 @@ namespace winrt::RadPad::implementation
         auto isCode = [&](size_t i)
         {
             auto kind = haveKinds ? doc->DesiredKinds[i] : TokenKind::Plain;
-            return kind != TokenKind::Comment && kind != TokenKind::String && kind != TokenKind::Escape;
+            return kind != TokenKind::Comment && kind != TokenKind::String && kind != TokenKind::Escape && kind != TokenKind::AnsiCode;
         };
         auto opening = [](wchar_t c) { return c == L'(' || c == L'[' || c == L'{'; };
         auto closing = [](wchar_t c) { return c == L')' || c == L']' || c == L'}'; };

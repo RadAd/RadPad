@@ -45,6 +45,7 @@ namespace syntax
         AnsiBrightMagenta,
         AnsiBrightCyan,
         AnsiBrightWhite,
+        AnsiCode, // the escape codes themselves
         Unknown, // never produced by Classify; marks text whose colour hasn't been applied yet
     };
 

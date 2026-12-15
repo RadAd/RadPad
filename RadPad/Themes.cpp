@@ -23,13 +23,14 @@ namespace themes
         constexpr std::wstring_view ColorKeys[] = {
             L"text", L"comment", L"keyword", L"type", L"string", L"number", L"preprocessor", L"tag", L"attribute", L"variable", L"property", L"macro", L"bracket1", L"bracket2", L"bracket3", L"escape",
             L"ansiBlack", L"ansiRed", L"ansiGreen", L"ansiYellow", L"ansiBlue", L"ansiMagenta", L"ansiCyan", L"ansiWhite",
-            L"ansiBrightBlack", L"ansiBrightRed", L"ansiBrightGreen", L"ansiBrightYellow", L"ansiBrightBlue", L"ansiBrightMagenta", L"ansiBrightCyan", L"ansiBrightWhite" };
+            L"ansiBrightBlack", L"ansiBrightRed", L"ansiBrightGreen", L"ansiBrightYellow", L"ansiBrightBlue", L"ansiBrightMagenta", L"ansiBrightCyan", L"ansiBrightWhite",
+            L"ansiCode" };
         static_assert(std::size(ColorKeys) == ColorCount);
 
         // The colours before the ANSI ones, which a theme sets itself.
         constexpr size_t AnsiFirst = static_cast<size_t>(syntax::TokenKind::AnsiBlack);
         constexpr size_t AnsiCount = 16;
-        static_assert(AnsiFirst + AnsiCount == ColorCount);
+        static_assert(AnsiFirst + AnsiCount == static_cast<size_t>(syntax::TokenKind::AnsiCode));
 
         // The ANSI colours for themes that don't give them: VS Code's terminal colours.
         constexpr uint32_t DarkAnsi[AnsiCount] = {
@@ -44,6 +45,16 @@ namespace themes
             return { 0xFF, static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb) };
         }
 
+        // The colour of ANSI escape codes for themes that don't give it: the comment colour, darker. Less so on a
+        // dark background, where darker is fainter.
+        Color AnsiCodeColor(Palette const& palette)
+        {
+            Color color = palette.Colors[static_cast<size_t>(syntax::TokenKind::Comment)];
+            int percent = palette.Dark ? 65 : 50;
+            auto darker = [percent](uint8_t value) { return static_cast<uint8_t>(value * percent / 100); };
+            return { color.A, darker(color.R), darker(color.G), darker(color.B) };
+        }
+
         Palette MakePalette(bool dark, std::array<uint32_t, AnsiFirst> const& colors)
         {
             Palette palette;
@@ -56,6 +67,7 @@ namespace themes
             {
                 palette.Colors[AnsiFirst + i] = Rgb((dark ? DarkAnsi : LightAnsi)[i]);
             }
+            palette.Colors[static_cast<size_t>(syntax::TokenKind::AnsiCode)] = AnsiCodeColor(palette);
             return palette;
         }
 
@@ -103,7 +115,7 @@ namespace themes
         {
             // Colours that aren't given are the text colour, except macros, which fall back to the
             // preprocessor colour, and escapes, the string colour (themes written before they had colours
-            // of their own), and the bracket and ANSI colours below.
+            // of their own), and the bracket, ANSI and escape code colours below.
             Palette palette;
             palette.Dark = dark;
             Color text = json.HasKey(L"text") ? ParseColor(json, L"text") : Rgb(dark ? 0xD4D4D4 : 0x000000);
@@ -139,6 +151,11 @@ namespace themes
                 {
                     palette.Colors[AnsiFirst + k] = Rgb((dark ? DarkAnsi : LightAnsi)[k]);
                 }
+            }
+            auto ansiCode = static_cast<size_t>(syntax::TokenKind::AnsiCode);
+            if (!json.HasKey(ColorKeys[ansiCode]))
+            {
+                palette.Colors[ansiCode] = AnsiCodeColor(palette);
             }
             if (json.HasKey(L"background"))
             {

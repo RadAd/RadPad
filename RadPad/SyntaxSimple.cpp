@@ -290,7 +290,7 @@ namespace syntax::detail
 
     void ClassifyAnsi(Scanner const& s)
     {
-        // The escape codes themselves are dimmed (the comment colour), and the text after a colour code takes its
+        // The escape codes themselves are dimmed (AnsiCode), and the text after a colour code takes its
         // colour until another code changes it, across lines, as in a terminal. (See ScanAnsiCode.)
         auto const text = s.Text;
         AnsiState state;
@@ -300,7 +300,7 @@ namespace syntax::detail
             if (text[i] == Esc)
             {
                 size_t end = ScanAnsiCode(text, i, state);
-                s.Fill(i, end, TokenKind::Comment);
+                s.Fill(i, end, TokenKind::AnsiCode);
                 i = end;
                 continue;
             }
