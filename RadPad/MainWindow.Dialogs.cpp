@@ -2,6 +2,7 @@
 #include "MainWindowHelpers.h"
 #include "DefaultSettingsDialog.xaml.h"
 #include "FontDialog.xaml.h"
+#include <winrt/Windows.Storage.Streams.h>
 
 // Dialogs: messages, Go to line, font, default settings, and About. The font and default settings dialogs are
 // laid out in their own XAML files (FontDialog.xaml, DefaultSettingsDialog.xaml).
@@ -144,12 +145,156 @@ namespace winrt::RadPad::implementation
         SaveSettings();
     }
 
+    namespace
+    {
+        // The app icon from RadPad.rc at size x size pixels, for showing in XAML. Empty if it can't be loaded.
+        Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap AppIconBitmap(int size)
+        {
+            // Not LR_SHARED: the size isn't a system metric, so a fresh icon is loaded and destroyed here.
+            auto icon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON, size, size, 0));
+            if (!icon)
+            {
+                return nullptr;
+            }
+
+            // Draw it into a 32-bit top-down DIB, which keeps the icon's alpha channel (premultiplied, as
+            // WriteableBitmap wants it).
+            BITMAPINFO info{};
+            info.bmiHeader.biSize = sizeof(info.bmiHeader);
+            info.bmiHeader.biWidth = size;
+            info.bmiHeader.biHeight = -size;
+            info.bmiHeader.biPlanes = 1;
+            info.bmiHeader.biBitCount = 32;
+            info.bmiHeader.biCompression = BI_RGB;
+            void* bits = nullptr;
+            HDC dc = CreateCompatibleDC(nullptr);
+            HBITMAP dib = dc ? CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0) : nullptr;
+            Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap{ nullptr };
+            if (dib && bits)
+            {
+                auto old = SelectObject(dc, dib);
+                DrawIconEx(dc, 0, 0, icon, size, size, 0, nullptr, DI_NORMAL);
+                GdiFlush();
+                SelectObject(dc, old);
+
+                bitmap = Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap(size, size);
+                uint8_t* out = bitmap.PixelBuffer().data();
+                auto const* in = static_cast<uint8_t const*>(bits);
+                size_t const count = static_cast<size_t>(size) * size * 4;
+                std::copy(in, in + count, out);
+                // An icon without an alpha channel draws with alpha 0 everywhere: make it opaque.
+                bool anyAlpha = false;
+                for (size_t i = 3; i < count && !anyAlpha; i += 4)
+                {
+                    anyAlpha = out[i] != 0;
+                }
+                if (!anyAlpha)
+                {
+                    for (size_t i = 3; i < count; i += 4)
+                    {
+                        out[i] = 255;
+                    }
+                }
+                bitmap.Invalidate();
+            }
+            if (dib)
+            {
+                DeleteObject(dib);
+            }
+            if (dc)
+            {
+                DeleteDC(dc);
+            }
+            DestroyIcon(icon);
+            return bitmap;
+        }
+
+        constexpr wchar_t const* BuildArchitecture()
+        {
+#if defined(_M_ARM64)
+            return L"ARM64";
+#elif defined(_M_X64)
+            return L"x64";
+#elif defined(_M_IX86)
+            return L"x86";
+#else
+            return L"unknown";
+#endif
+        }
+    }
+
     fire_and_forget MainWindow::ShowAboutAsync()
     {
         auto strong = get_strong();
+        auto resources = Application::Current().Resources();
+
+        // The icon, beside the name, version and description.
+        StackPanel header;
+        header.Orientation(Orientation::Horizontal);
+        header.Spacing(16);
+
+        constexpr double iconSize = 64;
+        auto root = Content().XamlRoot();
+        double scale = root ? root.RasterizationScale() : 1.0;
+        if (auto bitmap = AppIconBitmap(static_cast<int>(std::lround(iconSize * scale))))
+        {
+            Image icon;
+            icon.Source(bitmap);
+            icon.Width(iconSize);
+            icon.Height(iconSize);
+            icon.VerticalAlignment(VerticalAlignment::Top);
+            header.Children().Append(icon);
+        }
+
+        StackPanel text;
+        text.Spacing(2);
+        text.VerticalAlignment(VerticalAlignment::Center);
+
+        TextBlock name;
+        name.Text(L"RadPad");
+        name.Style(resources.Lookup(box_value(L"SubtitleTextBlockStyle")).as<Microsoft::UI::Xaml::Style>());
+        text.Children().Append(name);
+
+        TextBlock version;
+        version.Text(std::format(L"Version " RADPAD_VERSION_STRING L" ({})", BuildArchitecture()));
+        version.IsTextSelectionEnabled(true);
+        text.Children().Append(version);
+
+        TextBlock description;
+        description.Text(L"A tabbed Notepad clone built with WinUI 3 and C++/WinRT.");
+        description.TextWrapping(TextWrapping::Wrap);
+        description.Foreground(resources.Lookup(box_value(L"TextFillColorSecondaryBrush")).as<Brush>());
+        text.Children().Append(description);
+
+        header.Children().Append(text);
+
+        // Links, opened in the default browser. Indented to line up with the text beside the icon.
+        StackPanel links;
+        links.Orientation(Orientation::Horizontal);
+        links.Margin(Thickness{ header.Children().Size() > 1 ? iconSize + 16 - 4 : -4, 8, 0, 0 });
+        auto addLink = [&](wchar_t const* label, wchar_t const* url)
+        {
+            HyperlinkButton link;
+            link.Content(box_value(label));
+            link.Padding(Thickness{ 4, 2, 4, 2 });
+            std::wstring target = url;
+            link.Click([this, target](auto&&, auto&&)
+            {
+                ShellExecuteW(WindowHandle(), L"open", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            });
+            links.Children().Append(link);
+        };
+        addLink(L"Project page", L"https://github.com/RadAd/RadPad");
+        addLink(L"Releases", L"https://github.com/RadAd/RadPad/releases");
+
+        StackPanel content;
+        content.MinWidth(360);
+        content.Children().Append(header);
+        content.Children().Append(links);
+
         ContentDialog dialog;
         dialog.Title(box_value(L"About RadPad"));
-        dialog.Content(box_value(L"Version " RADPAD_VERSION_STRING L"\n\nA tabbed Notepad clone built with WinUI 3 and C++/WinRT."));
+        dialog.Content(content);
         dialog.CloseButtonText(L"OK");
         dialog.DefaultButton(ContentDialogButton::Close);
         co_await ShowDialogAsync(dialog);
