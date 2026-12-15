@@ -299,6 +299,9 @@
     <None Include="Languages\typescript.json">
       <DeploymentContent>true</DeploymentContent>
     </None>
+    <None Include="Languages\vbscript.json">
+      <DeploymentContent>true</DeploymentContent>
+    </None>
     <None Include="Languages\xml.json">
       <DeploymentContent>true</DeploymentContent>
     </None>

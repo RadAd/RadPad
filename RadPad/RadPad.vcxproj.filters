@@ -130,6 +130,9 @@
     <None Include="Languages\typescript.json">
       <Filter>Languages</Filter>
     </None>
+    <None Include="Languages\vbscript.json">
+      <Filter>Languages</Filter>
+    </None>
     <None Include="Languages\xml.json">
       <Filter>Languages</Filter>
     </None>

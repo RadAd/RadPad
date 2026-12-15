@@ -1,0 +1,46 @@
+{
+  "name": "VBScript",
+  "extensions": ["vbs"],
+  "ignoreCase": true,
+  "keywords": [
+    "and", "as", "byref", "byval", "call", "case", "class", "const", "default", "dim", "do", "each",
+    "else", "elseif", "empty", "end", "eqv", "erase", "error", "execute", "executeglobal", "exit",
+    "explicit", "false", "for", "function", "get", "goto", "if", "imp", "in", "is", "let", "loop",
+    "me", "mod", "new", "next", "not", "nothing", "null", "on", "option", "or", "preserve", "private",
+    "property", "public", "randomize", "redim", "resume", "select", "set", "step", "stop", "sub",
+    "then", "to", "true", "until", "wend", "while", "with", "xor"
+  ],
+  "types": [
+    "abs", "array", "asc", "ascb", "ascw", "atn", "cbool", "cbyte", "ccur", "cdate", "cdbl", "chr",
+    "chrb", "chrw", "cint", "clng", "cos", "createobject", "csng", "cstr", "date", "dateadd",
+    "datediff", "datepart", "dateserial", "datevalue", "day", "escape", "eval", "exp", "filter", "fix",
+    "formatcurrency", "formatdatetime", "formatnumber", "formatpercent", "getlocale", "getobject",
+    "getref", "hex", "hour", "inputbox", "instr", "instrb", "instrrev", "int", "isarray", "isdate",
+    "isempty", "isnull", "isnumeric", "isobject", "join", "lbound", "lcase", "left", "leftb", "len",
+    "lenb", "loadpicture", "log", "ltrim", "mid", "midb", "minute", "month", "monthname", "msgbox",
+    "now", "oct", "replace", "rgb", "right", "rightb", "rnd", "round", "rtrim", "scriptengine",
+    "scriptenginebuildversion", "scriptenginemajorversion", "scriptengineminorversion", "second",
+    "setlocale", "sgn", "sin", "space", "split", "sqr", "strcomp", "string", "strreverse", "tan",
+    "time", "timer", "timeserial", "timevalue", "trim", "typename", "ubound", "ucase", "unescape",
+    "vartype", "weekday", "weekdayname", "year",
+    "err", "regexp", "wscript"
+  ],
+  "typeDeclarations": ["class"],
+  "macros": [
+    "vbcr", "vbcrlf", "vblf", "vbnewline", "vbnullchar", "vbnullstring", "vbtab", "vbback",
+    "vbformfeed", "vbverticaltab", "vbtrue", "vbfalse", "vbusedefault", "vbbinarycompare",
+    "vbtextcompare", "vbokonly", "vbokcancel", "vbabortretryignore", "vbyesnocancel", "vbyesno",
+    "vbretrycancel", "vbcritical", "vbquestion", "vbexclamation", "vbinformation", "vbdefaultbutton1",
+    "vbdefaultbutton2", "vbdefaultbutton3", "vbdefaultbutton4", "vbapplicationmodal", "vbsystemmodal",
+    "vbok", "vbcancel", "vbabort", "vbretry", "vbignore", "vbyes", "vbno", "vbblack", "vbred",
+    "vbgreen", "vbyellow", "vbblue", "vbmagenta", "vbcyan", "vbwhite", "vbempty", "vbnull",
+    "vbinteger", "vblong", "vbsingle", "vbdouble", "vbcurrency", "vbdate", "vbstring", "vbobject",
+    "vberror", "vbboolean", "vbvariant", "vbdataobject", "vbdecimal", "vbbyte", "vbarray", "vbsunday",
+    "vbmonday", "vbtuesday", "vbwednesday", "vbthursday", "vbfriday", "vbsaturday",
+    "vbusesystemdayofweek", "vbfirstjan1", "vbfirstfourdays", "vbfirstfullweek", "vbgeneraldate",
+    "vblongdate", "vbshortdate", "vblongtime", "vbshorttime", "vbobjecterror"
+  ],
+  "lineComments": ["'", "rem"],
+  "strings": "\"",
+  "escape": ""
+}

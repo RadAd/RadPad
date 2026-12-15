@@ -221,7 +221,20 @@ namespace syntax::detail
 
         bool StartsLineComment(LanguageDefinition const& lang, Scanner const& s, size_t i, bool atLineStart)
         {
-            auto starts = [&](auto const& marker) { return s.StartsWith(i, marker); };
+            // A marker that's a word, such as VBScript's rem, must be a whole word, and with ignoreCase can be in any case.
+            auto starts = [&](std::wstring const& marker)
+            {
+                if (marker.empty() || !IsIdentChar(marker.back()))
+                {
+                    return s.StartsWith(i, marker);
+                }
+                if (i + marker.size() > s.Text.size() || (i > 0 && IsIdentChar(s.Text[i - 1])) || IsIdentChar(s.At(i + marker.size())))
+                {
+                    return false;
+                }
+                auto found = s.Text.substr(i, marker.size());
+                return lang.IgnoreCase ? NamesEqual(found, marker) : found == marker;
+            };
             return std::any_of(lang.LineComments.begin(), lang.LineComments.end(), starts)
                 || (atLineStart && std::any_of(lang.LineStartComments.begin(), lang.LineStartComments.end(), starts));
         }
