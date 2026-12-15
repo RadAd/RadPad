@@ -7,7 +7,9 @@ namespace winrt::RadPad::implementation
     void MainWindow::ShowFindPanel(bool showReplace)
     {
         FindPanel().Visibility(Visibility::Visible);
-        ReplaceRow().Visibility(showReplace ? Visibility::Visible : Visibility::Collapsed);
+        auto replaceVisibility = showReplace ? Visibility::Visible : Visibility::Collapsed;
+        ReplaceBox().Visibility(replaceVisibility);
+        ReplaceButtons().Visibility(replaceVisibility);
         StatusMessageText().Text(L"");
 
         if (auto doc = CurrentDocument())

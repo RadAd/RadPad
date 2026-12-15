@@ -331,12 +331,18 @@
                         Spacing="8"
                         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                         BorderThickness="0,1,0,1">
+                <!-- The find and replace boxes take the width the buttons leave; one grid, so they line up. No
+                     RowSpacing: the replace row is often collapsed, so it has a top margin instead. -->
                 <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="320" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
                     <TextBox x:Name="FindBox" PlaceholderText="Find" KeyDown="FindBox_KeyDown" TextChanged="FindBox_TextChanged" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                         <StackPanel.Resources>
@@ -381,14 +387,8 @@
                     <Button Grid.Column="2" Click="CloseFind_Click" ToolTipService.ToolTip="Close (Esc)" AutomationProperties.Name="Close find">
                         <FontIcon Glyph="&#xE711;" FontSize="14" />
                     </Button>
-                </Grid>
-                <Grid x:Name="ReplaceRow" ColumnSpacing="8" Visibility="Collapsed">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="320" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="ReplaceBox" PlaceholderText="Replace with" KeyDown="ReplaceBox_KeyDown" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                    <TextBox x:Name="ReplaceBox" Grid.Row="1" Margin="0,8,0,0" Visibility="Collapsed" PlaceholderText="Replace with" KeyDown="ReplaceBox_KeyDown" />
+                    <StackPanel x:Name="ReplaceButtons" Grid.Row="1" Grid.Column="1" Margin="0,8,0,0" Visibility="Collapsed" Orientation="Horizontal" Spacing="4">
                         <Button Content="Replace" Click="ReplaceOne_Click" />
                         <Button Content="Replace all" Click="ReplaceAll_Click" />
                     </StackPanel>
