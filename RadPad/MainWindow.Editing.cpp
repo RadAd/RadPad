@@ -309,6 +309,47 @@ namespace winrt::RadPad::implementation
         return true;
     }
 
+    bool MainWindow::MoveByWord(RichEditBox const& editor, bool forward, bool extend)
+    {
+        // Ctrl+Left and Ctrl+Right: moves the caret (the selection's active end) to the editor's own next or
+        // previous word stop, but past any stop beside an underscore in a word, so snake_case is one word.
+        // Returns false to leave the key to the editor, when there's no underscore on the way.
+        auto selection = editor.Document().Selection();
+        bool startActive = (selection.Options() & Microsoft::UI::Text::SelectionOptions::StartActive) == Microsoft::UI::Text::SelectionOptions::StartActive;
+        int caret = startActive ? selection.StartPosition() : selection.EndPosition();
+        int anchor = startActive ? selection.EndPosition() : selection.StartPosition();
+
+        auto text = EditorText(editor);
+        auto length = static_cast<int>(text.size());
+        auto isWordChar = [](wchar_t c) { return iswalnum(c) || c == L'_'; };
+        auto besideUnderscore = [&](int i)
+        {
+            return i > 0 && i < length && isWordChar(text[i - 1]) && isWordChar(text[i]) && (text[i - 1] == L'_' || text[i] == L'_');
+        };
+
+        auto range = editor.Document().GetRange(caret, caret);
+        int target = caret;
+        do
+        {
+            range.Move(Microsoft::UI::Text::TextRangeUnit::Word, forward ? 1 : -1);
+            int next = std::clamp(range.StartPosition(), 0, length);
+            if (forward ? next <= target : next >= target)
+            {
+                break; // the start or end of the text
+            }
+            target = next;
+        } while (besideUnderscore(target));
+
+        auto first = text.begin() + std::clamp(std::min(caret, target), 0, length);
+        auto last = text.begin() + std::clamp(std::max(caret, target), 0, length);
+        if (std::find(first, last, L'_') == last)
+        {
+            return false;
+        }
+        selection.SetRange(extend ? anchor : target, target);
+        return true;
+    }
+
     bool MainWindow::SelectionSpansLines(RichEditBox const& editor)
     {
         auto selection = editor.Document().Selection();

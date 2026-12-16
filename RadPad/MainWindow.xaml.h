@@ -299,6 +299,7 @@ namespace winrt::RadPad::implementation
         void InsertNewLine(Microsoft::UI::Xaml::Controls::RichEditBox const& editor);
         bool SmartHome(Microsoft::UI::Xaml::Controls::RichEditBox const& editor, bool extend);
         bool SelectToLineEnd(Microsoft::UI::Xaml::Controls::RichEditBox const& editor);
+        bool MoveByWord(Microsoft::UI::Xaml::Controls::RichEditBox const& editor, bool forward, bool extend);
         void JumpToMatchingBracket(std::shared_ptr<Document> const& doc, bool select);
         bool SelectionSpansLines(Microsoft::UI::Xaml::Controls::RichEditBox const& editor);
         void ChangeIndent(std::shared_ptr<Document> const& doc, bool outdent);

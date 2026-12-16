@@ -201,6 +201,12 @@ namespace winrt::RadPad::implementation
                 e.Handled(true);
                 return;
             }
+            // Ctrl+Left and Ctrl+Right (with Shift, selecting) don't stop at an underscore in a word.
+            if ((key == VK_LEFT || key == VK_RIGHT) && ctrl && !alt && d && MoveByWord(d->Editor, key == VK_RIGHT, shift))
+            {
+                e.Handled(true);
+                return;
+            }
             // Undo and redo use our own history (see Document::UndoStack).
             bool undo = (ctrl && !alt && key == 'Z') || (alt && !ctrl && !shift && key == VK_BACK);
             bool redo = ctrl && !alt && (key == 'Y' || (shift && key == 'Z'));
