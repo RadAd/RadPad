@@ -513,7 +513,7 @@ namespace winrt::RadPad::implementation
                 {
                     TextBlock label;
                     label.Text(hstring{ std::wstring(1, c == 0x7F ? L'\x2421' : static_cast<wchar_t>(0x2400 + c)) });
-                    label.FontFamily(Media::FontFamily{ L"Segoe UI Symbol" });
+                    label.FontFamily(Media::FontFamily{ L"Cascadia Mono, Segoe UI Symbol" }); // Windows 10 may not have Cascadia
                     label.FontSize(std::max(1.0, std::min(rect.Height * 0.7, rect.Width * 1.3)));
                     label.Foreground(SolidColorBrush{ Windows::UI::Colors::White() });
                     label.Width(rect.Width);
