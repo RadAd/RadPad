@@ -6,6 +6,7 @@
 [![GitHub Commits Since Latest](https://img.shields.io/github/commits-since/RadAd/RadPad/latest)](https://github.com/RadAd/RadPad/commits/master)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?logo=windows&logoColor=white)
 ![Architectures](https://img.shields.io/badge/arch-x64%20%7C%20x86%20%7C%20ARM64-2F5C8F)
+[![Visual Studio 2026](https://img.shields.io/badge/Visual%20Studio-2026-5C2D91)](#requirements)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)
 ![WinUI 3](https://img.shields.io/badge/WinUI%203-Windows%20App%20SDK%202.7-5B7CFA)
 
@@ -204,7 +205,7 @@ This is the first thing to look at when RadPad fails on another PC. Run `RadPad.
 - Unsaved changes are lost, as before.
 
 ## Requirements
-- Visual Studio 2022 with **Desktop development with C++** and **WinUI application development** (including *C++ WinUI app development tools*)
+- Visual Studio 2026 with **Desktop development with C++** and **WinUI application development** (including *C++ WinUI app development tools*)
 - Windows 10 1809 or later
 
 ## Build and run
