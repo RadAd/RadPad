@@ -31,11 +31,10 @@ jobs:
         run: nuget restore RadPad.sln
 
       # The build makes an installer only if Inno Setup is installed.
+      # Pinned, so a new Inno Setup release can't change the installers unnoticed. To upgrade, change the version here
+      # (see https://community.chocolatey.org/packages/innosetup for the available ones).
       - name: Install Inno Setup
-        run: |
-          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
-            choco install innosetup --no-progress -y
-          }
+        run: choco install innosetup --version 6.7.1 -y --no-progress
 
       # MSBuild's errors are repeated as annotations, so they show on the run's summary page.
       - name: Build
