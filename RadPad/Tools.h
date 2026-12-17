@@ -18,6 +18,7 @@ namespace tools
         bool IsFolder{ false };        // a submenu of Children rather than a tool to run
         std::vector<Tool> Children;
         bool CaptureOutput{ false };   // "output": "panel": run without a window, showing its output in RadPad
+        bool Terminal{ false };        // "output": "terminal": run in a new Windows Terminal tab
         std::wstring ErrorPattern;     // optional regex finding file (group 1), line (2) and column (3) in output
         std::wstring OutputEncoding;   // "utf-8", "oem", "ansi", or empty to detect
     };
@@ -61,7 +62,7 @@ namespace tools
     // Reads the tools from a JSON file; a missing file has none. Errors are added to errors.
     std::vector<Tool> LoadTools(std::wstring const& path, std::vector<std::wstring>& errors);
 
-    // Starts the tool. Returns an error message, or nothing if it started.
+    // Starts the tool, in its own window or a Windows Terminal tab. Returns an error message, or nothing if it started.
     std::optional<std::wstring> RunTool(Tool const& tool, FileContext const& file, HWND owner);
 
     // A tool running with its output captured (see StartCaptured).

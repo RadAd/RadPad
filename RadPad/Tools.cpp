@@ -85,53 +85,85 @@ namespace tools
             return CompareStringOrdinal(a.data(), static_cast<int>(a.size()), b.data(), static_cast<int>(b.size()), TRUE) == CSTR_EQUAL;
         }
 
-        // The file a tool's command runs, found as Windows would: a path, or a name on the PATH or
-        // registered under App Paths. Empty if it can't be found, or depends on the current file.
+        // The file a command runs, found as Windows would: a path (relative to directory, if given), or a name
+        // (with or without its extension) in directory, on the PATH or registered under App Paths. Empty if
+        // it can't be found.
+        std::wstring FindProgramFile(std::wstring const& command, std::wstring const& directory = {})
+        {
+            std::wstring name = ExpandEnvironment(command);
+            if (name.size() >= 2 && name.front() == L'"' && name.back() == L'"')
+            {
+                name = name.substr(1, name.size() - 2);
+            }
+            if (name.empty())
+            {
+                return {};
+            }
+            std::error_code error;
+            wchar_t buffer[MAX_PATH]{};
+            bool hasPath = name.find_first_of(L"\\/:") != std::wstring::npos;
+            bool hasExtension = std::filesystem::path{ name }.has_extension();
+            std::filesystem::path relative{ name };
+            for (wchar_t const* extension : { L"", L".exe", L".com", L".cmd", L".bat" })
+            {
+                if ((*extension == 0) != hasExtension)
+                {
+                    continue;
+                }
+                std::wstring withExtension = name + extension;
+                if (!directory.empty() && relative.is_relative())
+                {
+                    auto inDirectory = std::filesystem::path{ directory } / withExtension;
+                    if (std::filesystem::is_regular_file(inDirectory, error))
+                    {
+                        return inDirectory.lexically_normal().wstring();
+                    }
+                }
+                if (hasPath)
+                {
+                    if (std::filesystem::is_regular_file(withExtension, error))
+                    {
+                        return withExtension;
+                    }
+                }
+                else if (SearchPathW(nullptr, name.c_str(), *extension ? extension : nullptr, MAX_PATH, buffer, nullptr))
+                {
+                    return buffer;
+                }
+            }
+            if (!hasPath)
+            {
+                std::wstring key = L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + name + (hasExtension ? L"" : L".exe");
+                for (HKEY root : { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE })
+                {
+                    DWORD size = sizeof(buffer);
+                    if (RegGetValueW(root, key.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, buffer, &size) == ERROR_SUCCESS)
+                    {
+                        return ExpandEnvironment(buffer);
+                    }
+                }
+            }
+            return {};
+        }
+
+        // The file a tool's command runs, for its icon. Empty if it can't be found, or depends on the current file.
         std::wstring FindProgram(std::wstring const& command)
         {
             if (command.empty() || command.find(L"$(") != std::wstring::npos)
             {
                 return {};
             }
-            std::wstring name = ExpandEnvironment(command);
             std::error_code error;
-            std::wstring found;
-            wchar_t buffer[MAX_PATH]{};
-            bool hasPath = name.find_first_of(L"\\/:") != std::wstring::npos;
-            bool hasExtension = std::filesystem::path{ name }.has_extension();
-            if (hasPath)
-            {
-                if (!std::filesystem::exists(name, error))
-                {
-                    return {};
-                }
-                found = name;
-            }
-            for (wchar_t const* extension : { L"", L".exe", L".com", L".cmd", L".bat" })
-            {
-                if (hasPath || (*extension == 0) != hasExtension)
-                {
-                    continue;
-                }
-                if (SearchPathW(nullptr, name.c_str(), *extension ? extension : nullptr, MAX_PATH, buffer, nullptr))
-                {
-                    found = buffer;
-                    break;
-                }
-            }
+            std::wstring found = FindProgramFile(command);
             if (found.empty())
             {
-                std::wstring key = L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + name + (hasExtension ? L"" : L".exe");
-                DWORD size = sizeof(buffer);
-                for (HKEY root : { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE })
+                // A path to a document or folder still has an icon.
+                std::wstring name = ExpandEnvironment(command);
+                if (name.find_first_of(L"\\/:") != std::wstring::npos && std::filesystem::exists(name, error))
                 {
-                    size = sizeof(buffer);
-                    if (RegGetValueW(root, key.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, buffer, &size) == ERROR_SUCCESS)
-                    {
-                        found = buffer;
-                        break;
-                    }
+                    return name;
                 }
+                return {};
             }
 
             // Command-line launchers are often a .cmd in a bin folder beside the app (VS Code's code.cmd
@@ -604,11 +636,12 @@ namespace tools
                         tool.SaveFirst = entry.GetNamedBoolean(L"saveFirst");
                     }
                     auto output = ReadString(entry, L"output", false);
-                    if (!output.empty() && output != L"panel" && output != L"window")
+                    if (!output.empty() && output != L"panel" && output != L"window" && output != L"terminal")
                     {
-                        Invalid(L"\"output\" must be \"panel\" or \"window\"");
+                        Invalid(L"\"output\" must be \"panel\", \"window\" or \"terminal\"");
                     }
                     tool.CaptureOutput = output == L"panel";
+                    tool.Terminal = output == L"terminal";
                     tool.ErrorPattern = ReadString(entry, L"errorPattern", false);
                     if (!tool.ErrorPattern.empty())
                     {
@@ -696,6 +729,127 @@ namespace tools
         return ExpandFilePlaceholders(text, file);
     }
 
+    namespace
+    {
+        // text as one argument, quoted so that CommandLineToArgvW (and so wt.exe) reads it back as it is.
+        std::wstring QuoteArgument(std::wstring_view text)
+        {
+            std::wstring result = L"\"";
+            size_t backslashes = 0;
+            for (wchar_t c : text)
+            {
+                if (c == L'\\')
+                {
+                    ++backslashes;
+                    continue;
+                }
+                result.append(c == L'"' ? backslashes * 2 + 1 : backslashes, L'\\');
+                backslashes = 0;
+                result += c;
+            }
+            result.append(backslashes * 2, L'\\');
+            return result + L'"';
+        }
+
+        // Arguments for wt.exe that make it run commandLine as it is. wt splits its command line into arguments,
+        // then joins those after "--" with spaces to make the command, quoting only the ones with a space in them,
+        // so quotes in the command would be lost. And a ";" in them starts another tab, unless written "\;". So
+        // each piece of commandLine between spaces is passed as an argument of its own, with its ";" escaped:
+        // without spaces they aren't quoted, and joined again they make commandLine (an empty piece, between
+        // two spaces, gives the second space back).
+        std::wstring ForWindowsTerminal(std::wstring const& commandLine)
+        {
+            std::wstring result;
+            for (size_t start = 0;;)
+            {
+                size_t space = commandLine.find(L' ', start);
+                std::wstring piece = commandLine.substr(start, space == std::wstring::npos ? std::wstring::npos : space - start);
+                std::wstring escaped;
+                for (wchar_t c : piece)
+                {
+                    if (c == L';')
+                    {
+                        escaped += L'\\';
+                    }
+                    escaped += c;
+                }
+                result += (result.empty() ? L"" : L" ") + QuoteArgument(escaped);
+                if (space == std::wstring::npos)
+                {
+                    return result;
+                }
+                start = space + 1;
+            }
+        }
+
+        // Runs the command in a new tab of Windows Terminal. Terminal starts it as CreateProcess does, which
+        // only runs programs and only finds one on the PATH by its full name, so the program is found here as
+        // ShellExecute would, and batch files are run through cmd.exe. arguments has its values marked.
+        std::optional<std::wstring> RunInTerminal(Tool const& tool, std::wstring const& command, std::wstring const& arguments,
+                                                  std::wstring const& directory, HWND owner)
+        {
+            auto program = FindProgramFile(command, directory);
+            if (program.empty())
+            {
+                return std::format(L"Couldn't run \"{}\" in Windows Terminal: \"{}\" wasn't found.", tool.Name, command);
+            }
+            auto extension = Lowercase(std::filesystem::path{ program }.extension().wstring());
+            bool isBatch = extension == L".bat" || extension == L".cmd";
+            if (!isBatch && extension != L".exe" && extension != L".com")
+            {
+                return std::format(L"Couldn't run \"{}\" in Windows Terminal: \"{}\" isn't a program or batch file.", tool.Name, program);
+            }
+
+            // As in RunTool, cmd.exe and batch files get the values in their arguments escaped for cmd.
+            std::wstring commandLine = L"\"" + program + L"\"";
+            if (IsCmd(command) || isBatch)
+            {
+                SetEnvironmentVariableW(std::wstring{ PercentSignVariable }.c_str(), L"%");
+            }
+            if (IsCmd(command))
+            {
+                auto cmdArguments = ForCmdExe(arguments, Lowercase(tool.Arguments).find(L"/v:") == std::wstring::npos);
+                commandLine += cmdArguments.empty() ? L"" : L" " + cmdArguments;
+            }
+            else if (isBatch)
+            {
+                std::wstring shell(MAX_PATH, L'\0');
+                shell.resize(GetEnvironmentVariableW(L"ComSpec", shell.data(), MAX_PATH));
+                if (shell.empty())
+                {
+                    shell = L"cmd.exe";
+                }
+                // /s: cmd removes just the outer quotes, leaving "program" arguments. /v:off: a ! in a value stays.
+                commandLine = L"\"" + shell + L"\" /v:off /s /c \"" + commandLine + (arguments.empty() ? L"" : L" " + EscapeForCmd(arguments)) + L"\"";
+            }
+            else if (auto plain = Unmarked(arguments); !plain.empty())
+            {
+                commandLine += L" " + plain;
+            }
+
+            // A new tab with the default profile, in the tool's folder. Terminal's own window settings decide
+            // which window it opens in; it gets RadPad's environment, with RADPAD_PERCENT_SIGN.
+            std::wstring wtArguments = (directory.empty() ? L"" : L"-d " + QuoteArgument(directory) + L" ") + L"-- " + ForWindowsTerminal(commandLine);
+            SHELLEXECUTEINFOW info{ sizeof(info) };
+            info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+            info.hwnd = owner;
+            info.lpFile = L"wt.exe";
+            info.lpParameters = wtArguments.c_str();
+            info.nShow = SW_SHOWNORMAL;
+            if (!ShellExecuteExW(&info))
+            {
+                DWORD error = GetLastError();
+                if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
+                {
+                    return std::format(L"Couldn't run \"{}\": it runs in Windows Terminal, which isn't installed.", tool.Name);
+                }
+                auto message = winrt::hresult_error(HRESULT_FROM_WIN32(error)).message();
+                return std::format(L"Couldn't run \"{}\" in Windows Terminal.\n\n{}", tool.Name, std::wstring_view{ message });
+            }
+            return std::nullopt;
+        }
+    }
+
     std::optional<std::wstring> RunTool(Tool const& tool, FileContext const& file, HWND owner)
     {
         auto command = Expand(tool.Command, file);
@@ -703,6 +857,10 @@ namespace tools
         // cmd.exe, and a batch file, which runs through it, read their arguments as a command line, so the
         // values of placeholders are escaped for cmd as for captured tools. Other programs get them as they are.
         auto arguments = Expand(tool.Arguments, file, true);
+        if (tool.Terminal)
+        {
+            return RunInTerminal(tool, command, arguments, directory, owner);
+        }
         if (RunsThroughCmd(command, directory))
         {
             SetEnvironmentVariableW(std::wstring{ PercentSignVariable }.c_str(), L"%");

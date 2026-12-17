@@ -140,7 +140,8 @@ The **Tools** menu runs other programs on the current file. They're listed in `%
       { "name": "Run tests", "command": "cmd.exe", "arguments": "/k python -m pytest" }
     ] },
     { "name": "Show in Explorer", "command": "explorer.exe", "arguments": "/select,\"$(FilePath)\"", "saveFirst": false },
-    { "name": "Lint", "command": "ruff", "arguments": "check \"$(FileName)\"", "output": "panel" }
+    { "name": "Lint", "command": "ruff", "arguments": "check \"$(FileName)\"", "output": "panel" },
+    { "name": "Terminal here", "command": "pwsh", "arguments": "-NoLogo", "output": "terminal", "saveFirst": false }
   ]
 }
 ```
@@ -155,7 +156,7 @@ The **Tools** menu runs other programs on the current file. They're listed in `%
 | `icon` | Optional. An image file (`.png`, `.ico` …), a program, or `"file,index"` for one of the icons in an `.exe` or `.dll`, such as `"shell32.dll,4"`. Environment variables like `%ProgramFiles%` work. Without it, the menu shows the icon of the program `command` runs. A `.cmd` launcher in a `bin` folder beside its app (as VS Code installs) shows the app's icon. |
 | `glyph` | Optional. A symbol from Windows' Segoe Fluent Icons font instead of an icon, as a character code such as `"E756"`. |
 | `tools` | Makes the entry a folder: a submenu of the tools (and folders) listed here, instead of a tool with a `command`. A folder can have an `icon` or `glyph`. |
-| `output` | `"panel"` runs the tool without a window and shows what it writes in the output panel (see below). Without it, the tool runs in its own window as usual. |
+| `output` | `"panel"` runs the tool without a window and shows what it writes in the output panel (see below). `"terminal"` runs it in a new [Windows Terminal](https://aka.ms/terminal) tab with the default profile, for command-line tools; the `command` must then be a program or batch file. Terminal's `closeOnExit` setting decides whether the tab closes when the tool ends; to keep a tool's output on screen whatever it says, run the tool with `cmd.exe` and `/k`. Without it, the tool runs in its own window as usual. |
 | `errorPattern` | Optional, with `"output": "panel"`. A regular expression that finds a file name (group 1), line (group 2) and optionally column (group 3) in a line of output, for tools whose messages the built-in patterns don't recognise. |
 | `outputEncoding` | Optional, with `"output": "panel"`: `"utf-8"`, `"oem"` (the console code page, used by `cmd` and older tools) or `"ansi"`. Without it, output is read as UTF-8 until something that isn't valid UTF-8 appears, then as the console code page. |
 
