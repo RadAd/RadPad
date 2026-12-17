@@ -24,7 +24,11 @@ namespace instance
 
     // If the command line names files and a RadPad window is open on the current virtual desktop,
     // sends the files to that window, brings it to the front and returns true. The caller should then exit.
+    // Files only go between windows that are both running as administrator or both not.
     bool ForwardCommandLineToExistingWindow();
+
+    // Whether this process is running as administrator (elevated).
+    bool IsElevated();
 
     // True when running from an MSIX package (e.g. installed from the Store). Windows then gives the
     // process the package's app ID and knows how to relaunch it, so RadPad mustn't set its own, and

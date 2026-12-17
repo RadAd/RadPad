@@ -183,6 +183,7 @@ namespace winrt::RadPad::implementation
         std::shared_ptr<Document> FindDocument(Windows::Foundation::IInspectable const& tab);
         std::shared_ptr<Document> FindDocumentByPath(std::wstring const& path);
         void OpenFile(std::wstring const& path);
+        fire_and_forget OfferToOpenElevatedAsync(std::wstring path);
         void OpenArchiveFile(std::wstring const& path);
         void OpenWithDialog();
         fire_and_forget OpenUrlAsync(std::wstring url);

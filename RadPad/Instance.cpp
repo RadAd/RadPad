@@ -44,6 +44,17 @@ namespace
         return files;
     }
 
+    // Whether a process is running as administrator; false if that can't be told.
+    bool IsProcessElevated(HANDLE process)
+    {
+        handle token;
+        TOKEN_ELEVATION elevation{};
+        DWORD size = 0;
+        return OpenProcessToken(process, TOKEN_QUERY, token.put())
+            && GetTokenInformation(token.get(), TokenElevation, &elevation, sizeof(elevation), &size)
+            && elevation.TokenIsElevated != 0;
+    }
+
     // RadPad windows on the current virtual desktop, frontmost first.
     std::vector<HWND> WindowsOnCurrentDesktop()
     {
@@ -145,6 +156,12 @@ namespace instance
         return GetCurrentPackageFullName(&length, nullptr) != APPMODEL_ERROR_NO_PACKAGE;
     }
 
+    bool IsElevated()
+    {
+        static bool const elevated = IsProcessElevated(GetCurrentProcess());
+        return elevated;
+    }
+
     bool ForwardCommandLineToExistingWindow()
     {
         int argc = 0;
@@ -178,6 +195,16 @@ namespace instance
             // pass that on to the window receiving the files.
             DWORD processId = 0;
             GetWindowThreadProcessId(hwnd, &processId);
+            // Started as administrator, perhaps because a window that isn't couldn't open the file: don't send it
+            // back there. The other way round, Windows blocks the message, so the next window is tried.
+            if (IsElevated())
+            {
+                handle process{ OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId) };
+                if (!process || !IsProcessElevated(process.get()))
+                {
+                    continue;
+                }
+            }
             AllowSetForegroundWindow(processId);
 
             DWORD_PTR result = 0;

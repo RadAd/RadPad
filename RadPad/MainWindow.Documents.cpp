@@ -430,6 +430,14 @@ namespace winrt::RadPad::implementation
                 ShowLoadedText({}, fullPath, {});
                 return;
             }
+            // Administrators may be able to open it. Opening a folder is also "access denied", but that wouldn't help.
+            DWORD attributes = GetFileAttributesW(fullPath.c_str());
+            bool isFolder = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+            if (e.code() == HRESULT_FROM_WIN32(ERROR_ACCESS_DENIED) && !isFolder && !instance::IsElevated())
+            {
+                OfferToOpenElevatedAsync(fullPath);
+                return;
+            }
             ShowMessageAsync(hstring{ AppName }, hstring{ std::format(L"Couldn't open \"{}\".\n\n{}", fullPath, std::wstring_view{ e.message() }) });
             return;
         }
@@ -437,6 +445,44 @@ namespace winrt::RadPad::implementation
         ShowLoadedText(loaded, fullPath, {});
         SHAddToRecentDocs(SHARD_PATHW, fullPath.c_str());
         AddRecentFile(fullPath);
+    }
+
+    fire_and_forget MainWindow::OfferToOpenElevatedAsync(std::wstring path)
+    {
+        auto strong = get_strong();
+        ContentDialog dialog;
+        dialog.Title(box_value(hstring{ AppName }));
+        TextBlock content;
+        content.Text(std::format(L"You don't have permission to open \"{}\".\n\nOpen it in a RadPad window running as administrator?", path));
+        content.TextWrapping(TextWrapping::Wrap);
+        dialog.Content(content);
+        dialog.PrimaryButtonText(L"Open as administrator");
+        dialog.CloseButtonText(L"Cancel");
+        dialog.DefaultButton(ContentDialogButton::Primary);
+        if (co_await ShowDialogAsync(dialog) != ContentDialogResult::Primary)
+        {
+            co_return;
+        }
+
+        // Windows asks for permission (or an administrator's password). The new process opens the file in an elevated
+        // window that's already open, if there is one (see instance::ForwardCommandLineToExistingWindow).
+        std::wstring exe = instance::IsPackaged() ? ExecutionAliasPath() : ExePath();
+        std::wstring parameters = L"\"" + path + L"\"";
+        SHELLEXECUTEINFOW info{ sizeof(info) };
+        info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+        info.hwnd = WindowHandle();
+        info.lpVerb = L"runas";
+        info.lpFile = exe.c_str();
+        info.lpParameters = parameters.c_str();
+        info.nShow = SW_SHOWNORMAL;
+        if (!ShellExecuteExW(&info))
+        {
+            DWORD error = GetLastError();
+            if (error != ERROR_CANCELLED) // the user said no
+            {
+                ShowMessageAsync(hstring{ AppName }, hstring{ std::format(L"Couldn't start RadPad as administrator.\n\n{}", std::wstring_view{ hresult_error(HRESULT_FROM_WIN32(error)).message() }) });
+            }
+        }
     }
 
     void MainWindow::OpenArchiveFile(std::wstring const& path)
