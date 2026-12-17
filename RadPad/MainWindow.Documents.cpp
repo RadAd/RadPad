@@ -422,6 +422,14 @@ namespace winrt::RadPad::implementation
         }
         catch (hresult_error const& e)
         {
+            // A file that doesn't exist yet opens as an empty tab with its name, and saving creates it, which also
+            // adds it to Recent files. If its folder doesn't exist either (ERROR_PATH_NOT_FOUND), it couldn't be
+            // saved there, so that's an error.
+            if (e.code() == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND))
+            {
+                ShowLoadedText({}, fullPath, {});
+                return;
+            }
             ShowMessageAsync(hstring{ AppName }, hstring{ std::format(L"Couldn't open \"{}\".\n\n{}", fullPath, std::wstring_view{ e.message() }) });
             return;
         }
