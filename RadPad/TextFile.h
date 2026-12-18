@@ -28,7 +28,8 @@ namespace textfile
     {
         std::wstring Text;
         TextEncoding Encoding{ TextEncoding::Utf8 };
-        LineEnding Eol{ LineEnding::CRLF };
+        LineEnding Eol{ LineEnding::CRLF }; // the most common kind of line break in the file
+        bool MixedEol{ false };             // it has more than one kind; saving makes them all Eol
     };
 
     std::wstring_view EncodingName(TextEncoding encoding);

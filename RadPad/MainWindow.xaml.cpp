@@ -394,7 +394,8 @@ namespace winrt::RadPad::implementation
         RainbowBracketsItem().IsChecked(doc->Settings.RainbowBrackets);
         UpdateIndentUI();
 
-        LineEndingButton().Content(box_value(hstring{ textfile::LineEndingName(doc->Eol) }));
+        // A file with mixed line endings shows which one saving will use for them all.
+        LineEndingButton().Content(box_value(hstring{ (doc->MixedEol ? L"Mixed → " : L"") + std::wstring{ textfile::LineEndingName(doc->Eol) } }));
         EncodingButton().Content(box_value(hstring{ textfile::EncodingName(doc->Encoding) }));
         LanguageButton().Content(box_value(hstring{ syntax::LanguageName(doc->Language) }));
         CrlfItem().IsChecked(doc->Eol == LineEnding::CRLF);

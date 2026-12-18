@@ -31,6 +31,7 @@ namespace winrt::RadPad::implementation
         textfile::TextEncoding SavedEncoding{ textfile::TextEncoding::Utf8 };
         textfile::LineEnding Eol{ textfile::LineEnding::CRLF };
         textfile::LineEnding SavedEol{ textfile::LineEnding::CRLF };
+        bool MixedEol{ false }; // the file as loaded has more than one kind of line break, which saving makes all Eol
         syntax::LanguageId Language{ syntax::PlainText };
         std::wstring HighlightedText;               // editor text when highlighting was last updated
         std::vector<syntax::TokenKind> AppliedKinds; // colour currently applied to each character of HighlightedText
@@ -79,6 +80,18 @@ namespace winrt::RadPad::implementation
     inline std::wstring DeletedMessage(std::shared_ptr<Document> const& doc)
     {
         return doc->DisplayName() + L" was moved or deleted by another program; save to keep it";
+    }
+
+    // The status bar's message for a tab whose file has more than one kind of line break (MixedEol).
+    inline std::wstring MixedEolMessage(std::shared_ptr<Document> const& doc)
+    {
+        return std::format(L"{} has mixed line endings; saving makes them all {}", doc->DisplayName(), textfile::LineEndingName(doc->Eol));
+    }
+
+    // What the status bar says about a tab whenever it's shown: that its file has gone, or has mixed line endings.
+    inline std::wstring DocumentMessage(std::shared_ptr<Document> const& doc)
+    {
+        return !doc ? L"" : doc->DeletedOnDisk ? DeletedMessage(doc) : doc->MixedEol ? MixedEolMessage(doc) : L"";
     }
 
     struct MainWindow : MainWindowT<MainWindow>

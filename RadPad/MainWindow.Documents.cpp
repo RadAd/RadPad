@@ -523,6 +523,7 @@ namespace winrt::RadPad::implementation
         doc->Url = url;
         doc->Encoding = doc->SavedEncoding = loaded.Encoding;
         doc->Eol = doc->SavedEol = loaded.Eol;
+        doc->MixedEol = loaded.MixedEol;
         doc->Language = syntax::LanguageFromPath(path.empty() ? doc->DisplayName() : path);
         doc->Editor.Document().SetText(TextSetOptions::None, loaded.Text);
         doc->SavedText = EditorText(doc->Editor);
@@ -537,6 +538,7 @@ namespace winrt::RadPad::implementation
         if (doc == CurrentDocument())
         {
             UpdateStatusBar();
+            StatusMessageText().Text(DocumentMessage(doc)); // mixed line endings
         }
     }
 
@@ -755,9 +757,10 @@ namespace winrt::RadPad::implementation
         doc->SavedText = std::move(text);
         doc->DiskStamp = FileStamp(path); // our own save isn't a change by another program
         doc->PendingDiskStamp.reset();
-        if (std::exchange(doc->DeletedOnDisk, false))
+        bool hadMessage = std::exchange(doc->DeletedOnDisk, false) | std::exchange(doc->MixedEol, false);
+        if (hadMessage && doc == CurrentDocument())
         {
-            StatusMessageText().Text(L""); // no longer true that it was deleted
+            StatusMessageText().Text(L""); // no longer true that it was deleted, or that its line endings are mixed
         }
         UpdateReadOnly(doc); // saved under a new name, it's that file's attribute
         UpdateDocumentState(doc);
@@ -982,12 +985,14 @@ namespace winrt::RadPad::implementation
         doc->SavedText = newText;
         doc->Encoding = doc->SavedEncoding = loaded.Encoding;
         doc->Eol = doc->SavedEol = loaded.Eol;
+        doc->MixedEol = loaded.MixedEol;
         doc->DeletedOnDisk = false;
         UpdateDocumentState(doc);
         if (doc == CurrentDocument())
         {
             UpdateStatusBar();
-            StatusMessageText().Text(std::format(L"Reloaded {}: it was changed by another program", doc->DisplayName()));
+            StatusMessageText().Text(std::format(L"Reloaded {}: it was changed by another program{}", doc->DisplayName(),
+                                                 doc->MixedEol ? L". It has mixed line endings; saving makes them all " + std::wstring{ textfile::LineEndingName(doc->Eol) } : L""));
         }
         return true;
     }

@@ -185,8 +185,8 @@ namespace winrt::RadPad::implementation
         {
             doc->Editor.Visibility(doc == current ? Visibility::Visible : Visibility::Collapsed);
         }
-        // A file that has gone is mentioned again whenever its tab is shown, as the tab only shows it as unsaved.
-        StatusMessageText().Text(current && current->DeletedOnDisk ? hstring{ DeletedMessage(current) } : hstring{});
+        // A file that has gone, or has mixed line endings, is mentioned again whenever its tab is shown.
+        StatusMessageText().Text(DocumentMessage(current));
         UpdateTitle();
         UpdateStatusBar();
         UpdateWhitespaceAvailability(); // depends on the tab's word wrap; also redraws the overlay
@@ -213,7 +213,9 @@ namespace winrt::RadPad::implementation
     {
         // Drag data for a tab: the path of the file holding it.
         constexpr wchar_t TabFormat[] = L"RadPad.Tab";
-        constexpr int64_t TabFileVersion = 4;
+        // Version 5 added MixedEol at the end; version 4 files (sessions saved by an older RadPad) are still read.
+        constexpr int64_t TabFileVersion = 5;
+        constexpr int64_t OldestTabFileVersion = 4;
 
         struct TabFileWriter
         {
@@ -451,6 +453,7 @@ namespace winrt::RadPad::implementation
             writer.Number(window.top);
             writer.Number(window.right);
             writer.Number(window.bottom);
+            writer.Number(doc->MixedEol);
             out.close();
             if (out)
             {
@@ -465,7 +468,7 @@ namespace winrt::RadPad::implementation
     {
         // Read in full first, so a bad file doesn't leave a half-made tab.
         std::wstring filePath, url, text, savedText, language;
-        int64_t encoding = 0, savedEncoding = 0, eol = 0, savedEol = 0, deleted = 0, hasStamp = 0, stamp1 = 0, stamp2 = 0, selectionStart = 0, selectionEnd = 0;
+        int64_t encoding = 0, savedEncoding = 0, eol = 0, savedEol = 0, deleted = 0, hasStamp = 0, stamp1 = 0, stamp2 = 0, selectionStart = 0, selectionEnd = 0, mixedEol = 0;
         std::vector<UndoRecord> stacks[2];
         DocumentSettings settings;
         RECT position{};
@@ -473,7 +476,8 @@ namespace winrt::RadPad::implementation
         {
             std::ifstream in(path, std::ios::binary);
             TabFileReader reader{ in };
-            if (!in || reader.Number() != TabFileVersion)
+            int64_t version = in ? reader.Number() : 0;
+            if (!in || version < OldestTabFileVersion || version > TabFileVersion)
             {
                 return nullptr;
             }
@@ -522,6 +526,10 @@ namespace winrt::RadPad::implementation
             position.top = static_cast<LONG>(reader.Number());
             position.right = static_cast<LONG>(reader.Number());
             position.bottom = static_cast<LONG>(reader.Number());
+            if (version >= 5)
+            {
+                mixedEol = reader.Number();
+            }
         }
         catch (std::exception const&)
         {
@@ -538,6 +546,7 @@ namespace winrt::RadPad::implementation
         doc->SavedEncoding = static_cast<TextEncoding>(savedEncoding);
         doc->Eol = static_cast<textfile::LineEnding>(eol);
         doc->SavedEol = static_cast<textfile::LineEnding>(savedEol);
+        doc->MixedEol = mixedEol != 0;
         doc->Language = syntax::FindLanguage(language);
         doc->DeletedOnDisk = deleted != 0;
         if (hasStamp)
@@ -563,6 +572,10 @@ namespace winrt::RadPad::implementation
         }
         Tabs().SelectedItem(doc->Tab);
         UpdateStatusBar();
+        if (doc == CurrentDocument())
+        {
+            StatusMessageText().Text(DocumentMessage(doc)); // selecting it may have been before DeletedOnDisk and MixedEol were set
+        }
         if (window)
         {
             *window = position;

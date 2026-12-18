@@ -198,6 +198,10 @@ namespace winrt::RadPad::implementation
             doc->Eol = eol;
             UpdateDocumentState(doc);
             UpdateStatusBar();
+            if (doc->MixedEol && !doc->DeletedOnDisk)
+            {
+                StatusMessageText().Text(MixedEolMessage(doc)); // with the line ending saving now uses
+            }
         }
     }
 

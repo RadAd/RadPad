@@ -243,18 +243,49 @@ namespace textfile
             }
         }
 
-        LineEnding DetectLineEnding(std::wstring_view text)
+        // The file's line ending: the most common kind of line break in it, so saving changes as few lines as
+        // possible. A tie goes to the kind that comes first. Text with no line breaks counts as CRLF. Sets mixed
+        // when there's more than one kind.
+        LineEnding DetectLineEnding(std::wstring_view text, bool& mixed)
         {
-            auto pos = text.find_first_of(L"\r\n");
-            if (pos == std::wstring_view::npos)
+            size_t counts[3]{}; // by LineEnding
+            int order[3]{ 3, 3, 3 };
+            int kinds = 0;
+            for (size_t i = 0; i < text.size(); ++i)
+            {
+                int kind;
+                if (text[i] == L'\r')
+                {
+                    kind = i + 1 < text.size() && text[i + 1] == L'\n' ? static_cast<int>(LineEnding::CRLF) : static_cast<int>(LineEnding::CR);
+                    i += kind == static_cast<int>(LineEnding::CRLF);
+                }
+                else if (text[i] == L'\n')
+                {
+                    kind = static_cast<int>(LineEnding::LF);
+                }
+                else
+                {
+                    continue;
+                }
+                if (counts[kind]++ == 0)
+                {
+                    order[kind] = kinds++;
+                }
+            }
+            mixed = kinds > 1;
+            if (kinds == 0)
             {
                 return LineEnding::CRLF;
             }
-            if (text[pos] == L'\n')
+            int best = 0;
+            for (int kind = 1; kind < 3; ++kind)
             {
-                return LineEnding::LF;
+                if (counts[kind] > counts[best] || (counts[kind] == counts[best] && order[kind] < order[best]))
+                {
+                    best = kind;
+                }
             }
-            return pos + 1 < text.size() && text[pos + 1] == L'\n' ? LineEnding::CRLF : LineEnding::CR;
+            return static_cast<LineEnding>(best);
         }
 
         std::wstring ConvertLineBreaks(std::wstring_view text, LineEnding eol)
@@ -410,7 +441,7 @@ namespace textfile
                 L"It contains NUL characters, so it looks like a binary file rather than text. It isn't opened, as saving it could damage it.");
         }
 
-        result.Eol = DetectLineEnding(result.Text);
+        result.Eol = DetectLineEnding(result.Text, result.MixedEol);
         result.Text = NormalizeLineBreaks(result.Text);
         return result;
     }
