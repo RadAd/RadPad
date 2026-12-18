@@ -107,6 +107,11 @@ Name: "runtime"; Description: "Download and install the Windows App Runtime {#Ru
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
+; The built-in language definitions and themes, so those of the version being installed replace them all. Otherwise
+; installing an older version over a newer one leaves the newer one's files, which it may not understand (such as a
+; tokenizer it doesn't have). The user's own are in %LOCALAPPDATA%\RadPad and aren't touched.
+Type: files; Name: "{app}\Languages\*.json"
+Type: files; Name: "{app}\Themes\*.json"
 ; Files earlier versions installed that RadPad doesn't need (see PackageExclude in RadPad\RadPad.vcxproj).
 Type: files; Name: "{app}\Microsoft.Web.WebView2.Core.*"
 Type: files; Name: "{app}\Microsoft.UI.Xaml\Assets\map.html"
@@ -346,6 +351,63 @@ begin
   end;
 end;
 #endif
+
+// Installing an older version over a newer one asks first: it's usually the wrong installer.
+
+// Compares versions such as 1.2.0 and 1.2.0-beta: negative when A is older than B, 0 when the same, positive when
+// newer. The numbers are compared first; with the same numbers, a version with a pre-release label is older than one
+// without, and two labels are compared as text.
+function CompareVersions(A, B: String): Integer;
+var
+  LabelA, LabelB, PartA, PartB: String;
+  P: Integer;
+begin
+  P := Pos('-', A);
+  if P > 0 then begin LabelA := Copy(A, P, MaxInt); A := Copy(A, 1, P - 1); end;
+  P := Pos('-', B);
+  if P > 0 then begin LabelB := Copy(B, P, MaxInt); B := Copy(B, 1, P - 1); end;
+  Result := 0;
+  while (Result = 0) and ((A <> '') or (B <> '')) do
+  begin
+    P := Pos('.', A);
+    if P = 0 then P := Length(A) + 1;
+    PartA := Copy(A, 1, P - 1);
+    Delete(A, 1, P);
+    P := Pos('.', B);
+    if P = 0 then P := Length(B) + 1;
+    PartB := Copy(B, 1, P - 1);
+    Delete(B, 1, P);
+    Result := StrToIntDef(PartA, 0) - StrToIntDef(PartB, 0);
+  end;
+  if Result = 0 then
+  begin
+    if (LabelA = '') and (LabelB <> '') then
+      Result := 1
+    else if (LabelA <> '') and (LabelB = '') then
+      Result := -1
+    else
+      Result := CompareText(LabelA, LabelB);
+  end;
+end;
+
+// Before the wizard is shown (after the install-for choice, so HKA names the right registry hive). A silent
+// install goes ahead.
+function InitializeSetup(): Boolean;
+var
+  Installed: String;
+begin
+  Result := True;
+  if not RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E3F2B8A-9C41-4D7E-A5B2-3F8C1D0E7A64}_is1',
+                             'DisplayVersion', Installed) then
+    exit;
+  if CompareVersions(Installed, '{#AppVersion}') > 0 then
+  begin
+    Log('RadPad ' + Installed + ' is installed, newer than {#AppVersion}');
+    Result := SuppressibleMsgBox('RadPad ' + Installed + ' is installed, which is newer than the version this installs, {#AppVersion}.' + #13#10#13#10 +
+                                 'Replace it with the older version?',
+                                 mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDYES) = IDYES;
+  end;
+end;
 
 // Installing over the other variant (full or shared) uninstalls that first, so none of its files are left
 // behind, such as the full version's copy of the Windows App SDK runtime.
