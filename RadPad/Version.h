@@ -7,7 +7,7 @@
 #define RADPAD_VERSION_PATCH 0
 // A pre-release label with its hyphen, such as "-beta", added to the number (1.1.0-beta); "" for a release.
 // The Windows version resource's numbers and the Store's MSIX version have no room for it, so they don't have it.
-#define RADPAD_VERSION_PRERELEASE "-beta"
+#define RADPAD_VERSION_PRERELEASE ""
 
 #define RADPAD_STRINGIZE2(x) #x
 #define RADPAD_STRINGIZE(x) RADPAD_STRINGIZE2(x)
