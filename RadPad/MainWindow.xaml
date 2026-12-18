@@ -96,8 +96,16 @@
                 <Border Width="8" />
             </TabView.TabStripHeader>
             <TabView.TabStripFooter>
-                <!-- Draggable title bar region; MinWidth leaves room for the caption buttons. -->
-                <Grid x:Name="TitleBarDragRegion" MinWidth="188" Background="Transparent" />
+                <!-- Draggable title bar region; MinWidth leaves room for the caption buttons. It says when RadPad runs
+                     as administrator; the window still drags by that (and so it can't have a tooltip). The right margin
+                     keeps it clear of the caption buttons (3 x 46). -->
+                <Grid x:Name="TitleBarDragRegion" MinWidth="188" Background="Transparent">
+                    <StackPanel x:Name="ElevatedBadge" Orientation="Horizontal" Spacing="6" Margin="12,0,146,0"
+                                VerticalAlignment="Center" HorizontalAlignment="Left" Visibility="Collapsed">
+                        <FontIcon Glyph="&#xEA18;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                        <TextBlock Text="Administrator" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
             </TabView.TabStripFooter>
         </TabView>
 

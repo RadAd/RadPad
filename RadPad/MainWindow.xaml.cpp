@@ -16,6 +16,10 @@ namespace winrt::RadPad::implementation
         // Draw the tab strip in the title bar; only the empty area after the tabs drags the window.
         ExtendsContentIntoTitleBar(true);
         SetTitleBar(TitleBarDragRegion());
+        if (instance::IsElevated())
+        {
+            ElevatedBadge().Visibility(Visibility::Visible);
+        }
 
         auto appWindow = AppWindow();
         auto titleBar = appWindow.TitleBar();
@@ -365,6 +369,11 @@ namespace winrt::RadPad::implementation
         if (auto doc = CurrentDocument())
         {
             title = (doc->IsDirty ? L"*" : L"") + doc->DisplayName() + L" - " + title;
+        }
+        // As Command Prompt and Terminal do, so the taskbar and Alt+Tab tell an elevated window apart.
+        if (instance::IsElevated())
+        {
+            title = L"Administrator: " + title;
         }
         Title(title);
     }
