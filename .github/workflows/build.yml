@@ -88,10 +88,13 @@ jobs:
             exit 1
           fi
 
+      # skip-decompress: each artifact is the file itself (archive: false), so a zip must stay a zip rather
+      # than be extracted, which would leave no zips to attach.
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
+          skip-decompress: true
 
       # The files are found wherever the download put them.
       - name: Create the release
