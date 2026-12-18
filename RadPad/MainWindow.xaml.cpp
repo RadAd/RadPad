@@ -472,7 +472,11 @@ namespace winrt::RadPad::implementation
         document.SetDefaultCharacterFormat(defaultFormat);
         // Tab stops every TabWidth spaces, in points (the font size is in points too). RichEditBox
         // paragraphs also carry an explicit stop at half an inch, which would come first, so clear it.
-        document.DefaultTabStop(static_cast<float>(settings.TabWidth * m_spaceAdvance * m_fontPoints * settings.Zoom / 100.0));
+        // The stop is kept in twips (1/20 point), so it's rounded down, to just short of TabWidth characters.
+        // Rounded up (or exact), a word TabWidth characters long would end just before the stop, and the tab
+        // after it would only move to there: no space at all. Just short, the tab goes on to the next stop.
+        double tabStopTwips = settings.TabWidth * m_spaceAdvance * m_fontPoints * settings.Zoom / 100.0 * 20;
+        document.DefaultTabStop(static_cast<float>(std::max(std::ceil(tabStopTwips) - 1, 1.0) / 20));
         auto defaultParagraph = document.GetDefaultParagraphFormat();
         defaultParagraph.ClearAllTabs();
         document.SetDefaultParagraphFormat(defaultParagraph);
