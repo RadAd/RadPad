@@ -308,21 +308,56 @@ namespace winrt::RadPad::implementation
             }
         } }), true);
         // Double-clicking selects a word and the spaces after it; drop the spaces, so the word alone is
-        // selected. A double-click on spaces still selects them.
+        // selected. A double-click on spaces still selects them. The word takes in underscores, so snake_case
+        // is selected whole, as Ctrl+Left and Ctrl+Right move over it (MoveByWord).
         editor.AddHandler(UIElement::DoubleTappedEvent(), box_value(DoubleTappedEventHandler{ [](IInspectable const& sender, DoubleTappedRoutedEventArgs const&)
         {
-            auto selection = sender.as<RichEditBox>().Document().Selection();
+            auto editor = sender.as<RichEditBox>();
+            auto selection = editor.Document().Selection();
             if (selection.Length() == 0)
             {
                 return;
             }
-            hstring text;
-            selection.GetText(TextGetOptions::None, text);
-            std::wstring_view view{ text };
-            size_t end = view.find_last_not_of(L" \t ");
-            if (end != std::wstring_view::npos && end + 1 < view.size() && view.find(L'\r') == std::wstring_view::npos)
+            int start = selection.StartPosition();
+            int end = selection.EndPosition();
+            hstring selected;
+            selection.GetText(TextGetOptions::None, selected);
+            std::wstring_view view{ selected };
+            size_t last = view.find_last_not_of(L" \t ");
+            if (last != std::wstring_view::npos && last + 1 < view.size() && view.find(L'\r') == std::wstring_view::npos)
             {
-                selection.SetRange(selection.StartPosition(), selection.StartPosition() + static_cast<int>(end + 1));
+                end = start + static_cast<int>(last + 1);
+            }
+
+            // Grow the word over underscores and the word characters joined to them, but only when an
+            // underscore joins them, so the editor's own word breaks stand otherwise.
+            auto text = EditorText(editor);
+            int length = static_cast<int>(text.size());
+            start = std::clamp(start, 0, length);
+            end = std::clamp(end, start, length);
+            auto isWordChar = [](wchar_t c) { return iswalnum(c) || c == L'_'; };
+            if (end > start && isWordChar(text[start]) && isWordChar(text[end - 1]))
+            {
+                int wordStart = start;
+                int wordEnd = end;
+                while (wordStart > 0 && isWordChar(text[wordStart - 1]))
+                {
+                    --wordStart;
+                }
+                while (wordEnd < length && isWordChar(text[wordEnd]))
+                {
+                    ++wordEnd;
+                }
+                if (std::find(text.begin() + wordStart, text.begin() + wordEnd, L'_') != text.begin() + wordEnd)
+                {
+                    start = wordStart;
+                    end = wordEnd;
+                }
+            }
+
+            if (start != selection.StartPosition() || end != selection.EndPosition())
+            {
+                selection.SetRange(start, end);
             }
         } }), true);
 
