@@ -117,7 +117,6 @@ namespace winrt::RadPad::implementation
         void IncrementalSearch();
         void FindBox_TextChanged(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::Controls::TextChangedEventArgs const& e);
         void ReplaceBox_KeyDown(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& e);
-        void TabMenu_Opening(Windows::Foundation::IInspectable const& sender, Windows::Foundation::IInspectable const& e);
 
         // Menu and button commands, one handler per item
         using Sender = Windows::Foundation::IInspectable;
@@ -174,12 +173,6 @@ namespace winrt::RadPad::implementation
         void Utf16LE_Click(Sender const&, ClickArgs const&);
         void Utf16BE_Click(Sender const&, ClickArgs const&);
         void Ansi_Click(Sender const&, ClickArgs const&);
-        void TabCopyName_Click(Sender const&, ClickArgs const&);
-        void TabCopyPath_Click(Sender const&, ClickArgs const&);
-        void TabOpenFolder_Click(Sender const&, ClickArgs const&);
-        void TabClose_Click(Sender const&, ClickArgs const&);
-        void TabCloseOthers_Click(Sender const&, ClickArgs const&);
-        void TabCloseRight_Click(Sender const&, ClickArgs const&);
         void OutputPanel_Click(Sender const&, ClickArgs const&);
         void OutputStop_Click(Sender const&, ClickArgs const&);
         void OutputClear_Click(Sender const&, ClickArgs const&);
@@ -194,6 +187,7 @@ namespace winrt::RadPad::implementation
         std::shared_ptr<Document> CreateDocument();
         std::shared_ptr<Document> CurrentDocument();
         std::shared_ptr<Document> FindDocument(Windows::Foundation::IInspectable const& tab);
+        Microsoft::UI::Xaml::Controls::MenuFlyout CreateTabMenu(std::weak_ptr<Document> weakDoc);
         std::shared_ptr<Document> FindDocumentByPath(std::wstring const& path);
         void OpenFile(std::wstring const& path);
         fire_and_forget OfferToOpenElevatedAsync(std::wstring path);
@@ -406,7 +400,6 @@ namespace winrt::RadPad::implementation
         std::vector<std::weak_ptr<Document>> m_recentTabs;    // most recently used first, for Ctrl+Tab
         std::vector<std::shared_ptr<Document>> m_tabCycle;    // the order being stepped through while Ctrl is held
         int m_tabCycleIndex{ 0 };
-        std::weak_ptr<Document> m_tabMenuDocument; // the tab whose right-click menu is open
         std::vector<std::pair<Microsoft::UI::Xaml::Controls::RadioMenuFlyoutItem, syntax::LanguageId>> m_languageItems; // both language menus
         std::wstring m_fontFamily{ L"Consolas" };
         double m_fontPoints{ 11.0 };

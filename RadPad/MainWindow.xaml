@@ -37,25 +37,6 @@
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
             </Style>
-
-            <!-- Right-click menu shared by all tabs. Items act on the tab that was right-clicked. -->
-            <MenuFlyout x:Key="TabMenu" Opening="TabMenu_Opening">
-                <MenuFlyoutItem Text="Copy file name" x:Name="TabCopyNameItem" Click="TabCopyName_Click">
-                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
-                </MenuFlyoutItem>
-                <MenuFlyoutItem Text="Copy full path" x:Name="TabCopyPathItem" Click="TabCopyPath_Click">
-                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
-                </MenuFlyoutItem>
-                <MenuFlyoutItem Text="Open containing folder" x:Name="TabOpenFolderItem" Click="TabOpenFolder_Click">
-                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE838;" /></MenuFlyoutItem.Icon>
-                </MenuFlyoutItem>
-                <MenuFlyoutSeparator />
-                <MenuFlyoutItem Text="Close" x:Name="TabCloseItem" Click="TabClose_Click">
-                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE711;" /></MenuFlyoutItem.Icon>
-                </MenuFlyoutItem>
-                <MenuFlyoutItem Text="Close others" x:Name="TabCloseOthersItem" Click="TabCloseOthers_Click" />
-                <MenuFlyoutItem Text="Close tabs to the right" x:Name="TabCloseRightItem" Click="TabCloseRight_Click" />
-            </MenuFlyout>
         </Grid.Resources>
 
         <Grid.RowDefinitions>

@@ -393,7 +393,7 @@ namespace winrt::RadPad::implementation
         });
 
         doc->Tab = tab;
-        tab.ContextFlyout(RootGrid().Resources().Lookup(box_value(L"TabMenu")).as<MenuFlyout>());
+        tab.ContextFlyout(CreateTabMenu(weakDoc));
         m_documents.push_back(doc);
         EditorHost().Children().Append(editor);
         UpdateDocumentState(doc);

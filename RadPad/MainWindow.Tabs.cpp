@@ -1,94 +1,89 @@
 #include "pch.h"
 #include "MainWindowHelpers.h"
 #include <fstream>
+#include <functional>
 #include <winrt/Windows.Storage.Streams.h>
 
 // The tabs: switching, the recently used order for Ctrl+Tab, and the tab's right-click menu.
 namespace winrt::RadPad::implementation
 {
-    void MainWindow::TabMenu_Opening(IInspectable const& sender, IInspectable const&)
+    MenuFlyout MainWindow::CreateTabMenu(std::weak_ptr<Document> weakDoc)
     {
-        // The menu is shared by all tabs; Target is the tab that was right-clicked.
-        auto doc = FindDocument(sender.as<MenuFlyout>().Target());
-        m_tabMenuDocument = doc;
-        if (!doc)
+        // Each tab has its own menu. One MenuFlyout shared by every tab's ContextFlyout could break, after which
+        // it opened empty on every tab until RadPad was restarted.
+        MenuFlyout menu;
+        auto addItem = [&](wchar_t const* text, wchar_t const* glyph, std::function<void(std::shared_ptr<Document> const&)> action)
         {
-            return;
-        }
+            MenuFlyoutItem item;
+            item.Text(text);
+            if (glyph)
+            {
+                FontIcon icon;
+                icon.Glyph(glyph);
+                item.Icon(icon);
+            }
+            item.Click([weakDoc, action = std::move(action)](auto&&, auto&&)
+            {
+                if (auto doc = weakDoc.lock())
+                {
+                    action(doc);
+                }
+            });
+            menu.Items().Append(item);
+            return item;
+        };
 
-        // An untitled document has no file name or folder yet; a downloaded one has a name and URL but no folder.
-        bool hasPath = !doc->Path.empty();
-        TabCopyNameItem().IsEnabled(hasPath || !doc->Url.empty());
-        TabCopyPathItem().IsEnabled(hasPath || !doc->Url.empty());
-        TabOpenFolderItem().IsEnabled(hasPath);
-
-        uint32_t index = 0;
-        Tabs().TabItems().IndexOf(doc->Tab, index);
-        TabCloseOthersItem().IsEnabled(m_documents.size() > 1);
-        TabCloseRightItem().IsEnabled(index + 1 < Tabs().TabItems().Size());
-    }
-
-    void MainWindow::TabCopyName_Click(IInspectable const&, RoutedEventArgs const&)
-    {
-        if (auto doc = m_tabMenuDocument.lock())
-        {
-            CopyTextToClipboard(doc->DisplayName());
-        }
-    }
-
-    void MainWindow::TabCopyPath_Click(IInspectable const&, RoutedEventArgs const&)
-    {
-        if (auto doc = m_tabMenuDocument.lock())
-        {
-            CopyTextToClipboard(doc->Path.empty() ? doc->Url : doc->Path);
-        }
-    }
-
-    void MainWindow::TabOpenFolder_Click(IInspectable const&, RoutedEventArgs const&)
-    {
-        if (auto doc = m_tabMenuDocument.lock())
-        {
-            OpenContainingFolder(doc->Path);
-        }
-    }
-
-    void MainWindow::TabClose_Click(IInspectable const&, RoutedEventArgs const&)
-    {
-        if (auto doc = m_tabMenuDocument.lock())
-        {
-            CloseDocumentAsync(doc);
-        }
-    }
-
-    void MainWindow::TabCloseOthers_Click(IInspectable const&, RoutedEventArgs const&)
-    {
-        if (auto doc = m_tabMenuDocument.lock())
+        auto copyName = addItem(L"Copy file name", L"\xE8C8", [this](auto const& doc) { CopyTextToClipboard(doc->DisplayName()); });
+        auto copyPath = addItem(L"Copy full path", L"\xE8C8", [this](auto const& doc) { CopyTextToClipboard(doc->Path.empty() ? doc->Url : doc->Path); });
+        auto openFolder = addItem(L"Open containing folder", L"\xE838", [this](auto const& doc) { OpenContainingFolder(doc->Path); });
+        menu.Items().Append(MenuFlyoutSeparator{});
+        addItem(L"Close", L"\xE711", [this](auto const& doc) { CloseDocumentAsync(doc); });
+        auto closeOthers = addItem(L"Close others", nullptr, [this](auto const& doc)
         {
             std::vector<std::shared_ptr<Document>> others;
             std::copy_if(m_documents.begin(), m_documents.end(), std::back_inserter(others), [&](auto const& d) { return d != doc; });
             CloseDocumentsAsync(std::move(others), doc);
-        }
-    }
-
-    void MainWindow::TabCloseRight_Click(IInspectable const&, RoutedEventArgs const&)
-    {
-        auto doc = m_tabMenuDocument.lock();
-        uint32_t index = 0;
-        if (!doc || !Tabs().TabItems().IndexOf(doc->Tab, index))
+        });
+        auto closeRight = addItem(L"Close tabs to the right", nullptr, [this](auto const& doc)
         {
-            return;
-        }
-
-        // In tab order, which can differ from m_documents after tabs are dragged.
-        std::vector<std::shared_ptr<Document>> right;
-        for (uint32_t i = index + 1; i < Tabs().TabItems().Size(); ++i)
-        {
-            if (auto d = FindDocument(Tabs().TabItems().GetAt(i)))
+            uint32_t index = 0;
+            if (!Tabs().TabItems().IndexOf(doc->Tab, index))
             {
-                right.push_back(d);
+                return;
             }
-        }
-        CloseDocumentsAsync(std::move(right), doc);
+
+            // In tab order, which can differ from m_documents after tabs are dragged.
+            std::vector<std::shared_ptr<Document>> right;
+            for (uint32_t i = index + 1; i < Tabs().TabItems().Size(); ++i)
+            {
+                if (auto d = FindDocument(Tabs().TabItems().GetAt(i)))
+                {
+                    right.push_back(d);
+                }
+            }
+            CloseDocumentsAsync(std::move(right), doc);
+        });
+
+        menu.Opening([this, weakDoc, copyName, copyPath, openFolder, closeOthers, closeRight](auto&&, auto&&)
+        {
+            auto doc = weakDoc.lock();
+            if (!doc)
+            {
+                return;
+            }
+
+            // An untitled document has no file name or folder yet; a downloaded one has a name and URL but no folder.
+            bool hasPath = !doc->Path.empty();
+            copyName.IsEnabled(hasPath || !doc->Url.empty());
+            copyPath.IsEnabled(hasPath || !doc->Url.empty());
+            openFolder.IsEnabled(hasPath);
+
+            uint32_t index = 0;
+            Tabs().TabItems().IndexOf(doc->Tab, index);
+            closeOthers.IsEnabled(m_documents.size() > 1);
+            closeRight.IsEnabled(index + 1 < Tabs().TabItems().Size());
+        });
+        return menu;
     }
 
     void MainWindow::CycleRecentTabs(bool backwards)
