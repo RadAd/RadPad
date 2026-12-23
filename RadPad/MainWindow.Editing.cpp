@@ -309,17 +309,10 @@ namespace winrt::RadPad::implementation
         return true;
     }
 
-    bool MainWindow::MoveByWord(RichEditBox const& editor, bool forward, bool extend)
+    int MainWindow::FindWordStop(RichEditBox const& editor, std::wstring_view text, int caret, bool forward)
     {
-        // Ctrl+Left and Ctrl+Right: moves the caret (the selection's active end) to the editor's own next or
-        // previous word stop, but past any stop beside an underscore in a word, so snake_case is one word.
-        // Returns false to leave the key to the editor, when there's no underscore on the way.
-        auto selection = editor.Document().Selection();
-        bool startActive = (selection.Options() & Microsoft::UI::Text::SelectionOptions::StartActive) == Microsoft::UI::Text::SelectionOptions::StartActive;
-        int caret = startActive ? selection.StartPosition() : selection.EndPosition();
-        int anchor = startActive ? selection.EndPosition() : selection.StartPosition();
-
-        auto text = EditorText(editor);
+        // The editor's own next or previous word stop, but past any stop beside an underscore in a word, so
+        // snake_case is one word. Returns caret at the start or end of the text.
         auto length = static_cast<int>(text.size());
         auto isWordChar = [](wchar_t c) { return iswalnum(c) || c == L'_'; };
         auto besideUnderscore = [&](int i)
@@ -339,6 +332,21 @@ namespace winrt::RadPad::implementation
             }
             target = next;
         } while (besideUnderscore(target));
+        return target;
+    }
+
+    bool MainWindow::MoveByWord(RichEditBox const& editor, bool forward, bool extend)
+    {
+        // Ctrl+Left and Ctrl+Right: moves the caret (the selection's active end) to the next or previous word stop.
+        // Returns false to leave the key to the editor, when there's no underscore on the way.
+        auto selection = editor.Document().Selection();
+        bool startActive = (selection.Options() & Microsoft::UI::Text::SelectionOptions::StartActive) == Microsoft::UI::Text::SelectionOptions::StartActive;
+        int caret = startActive ? selection.StartPosition() : selection.EndPosition();
+        int anchor = startActive ? selection.EndPosition() : selection.StartPosition();
+
+        auto text = EditorText(editor);
+        auto length = static_cast<int>(text.size());
+        int target = FindWordStop(editor, text, caret, forward);
 
         auto first = text.begin() + std::clamp(std::min(caret, target), 0, length);
         auto last = text.begin() + std::clamp(std::max(caret, target), 0, length);
@@ -347,6 +355,26 @@ namespace winrt::RadPad::implementation
             return false;
         }
         selection.SetRange(extend ? anchor : target, target);
+        return true;
+    }
+
+    bool MainWindow::DeleteByWord(RichEditBox const& editor, bool forward)
+    {
+        // Ctrl+Delete and Ctrl+Backspace: deletes from the caret to where Ctrl+Right or Ctrl+Left would move it.
+        // Returns false to leave the key to the editor, when there's a selection or nothing to delete.
+        auto selection = editor.Document().Selection();
+        if (editor.IsReadOnly() || selection.Length() != 0)
+        {
+            return false;
+        }
+        int caret = selection.StartPosition();
+        int target = FindWordStop(editor, EditorText(editor), caret, forward);
+        if (target == caret)
+        {
+            return false;
+        }
+        selection.SetRange(std::min(caret, target), std::max(caret, target));
+        InsertText(editor, L"");
         return true;
     }
 

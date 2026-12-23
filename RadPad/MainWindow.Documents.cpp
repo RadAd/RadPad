@@ -207,6 +207,12 @@ namespace winrt::RadPad::implementation
                 e.Handled(true);
                 return;
             }
+            // Ctrl+Delete and Ctrl+Backspace (with or without Shift) delete up to where Ctrl+Right and Ctrl+Left would go.
+            if ((key == VK_DELETE || key == VK_BACK) && ctrl && !alt && d && DeleteByWord(d->Editor, key == VK_DELETE))
+            {
+                e.Handled(true);
+                return;
+            }
             // Undo and redo use our own history (see Document::UndoStack).
             bool undo = (ctrl && !alt && key == 'Z') || (alt && !ctrl && !shift && key == VK_BACK);
             bool redo = ctrl && !alt && (key == 'Y' || (shift && key == 'Z'));
