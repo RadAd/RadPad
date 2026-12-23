@@ -2,7 +2,7 @@
 # puts in dist (the zip, the installer, and for ReleaseShared the MSIX for the Store) as artifacts of the run,
 # one file per artifact.
 # Pushing a version tag (v1.2.3, matching RadPad/Version.h) also publishes a GitHub release with the zips
-# and installers; a tag with a pre-release label (v1.2.3-beta) publishes a pre-release.
+# and installers, and the version's section of CHANGELOG.md as its notes; a tag with a pre-release label (v1.2.3-beta) publishes a pre-release.
 name: Build
 
 on:
@@ -88,6 +88,28 @@ jobs:
             exit 1
           fi
 
+      # The notes are the lines under the version's heading (## 1.2.3), up to the next version's. \r is dropped as
+      # .gitattributes checks files out with CRLF. This is before the release is made, so nothing is published
+      # without notes.
+      - name: Get the release notes from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          tr -d '\r' < CHANGELOG.md | awk -v heading="## $version" '
+            /^## / { found = ($0 == heading); next }
+            found' > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no notes under a \"## $version\" heading."
+            exit 1
+          fi
+          # Link to all the commits since the latest full release. There's none before the first release.
+          previous=$(gh release list --exclude-drafts --exclude-pre-releases --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          if [ -n "$previous" ]; then
+            printf '\n**Full Changelog**: %s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$previous...$GITHUB_REF_NAME" >> notes.md
+          fi
+          cat notes.md
+
       # skip-decompress: each artifact is the file itself (archive: false), so a zip must stay a zip rather
       # than be extracted, which would leave no zips to attach.
       - uses: actions/download-artifact@v8
@@ -110,4 +132,4 @@ jobs:
           # A tag with a pre-release label (v1.1.0-beta) makes a pre-release, which isn't shown as the latest.
           prerelease=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes "${prerelease[@]}" "${files[@]}"
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md "${prerelease[@]}" "${files[@]}"
